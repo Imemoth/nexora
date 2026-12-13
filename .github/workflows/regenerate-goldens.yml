@@ -27,11 +27,26 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Flutter (pinned)
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - name: Set up Flutter (pinned archive, checksum verified)
+        # subosito/flutter-action needs `unzip`, which the Windows runner image no longer provides (exit 127).
+        # Same install as windows-sync-dev-build.yml: official 3.47.9 archive, SHA-256 checked, extracted with bsdtar.
+        shell: pwsh
+        env:
+          FLUTTER_ARCHIVE_SHA256: d8e2b5977e09082c6440f89dc1aa887b94c8fbcc3b39222797046295a3f68a9e
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_$($env:FLUTTER_VERSION)-stable.zip"
+          $zip = Join-Path $env:RUNNER_TEMP 'flutter-windows.zip'
+          curl.exe --fail --silent --show-error --location --retry 5 --connect-timeout 15 --output $zip $url
+          if ($LASTEXITCODE -ne 0) { throw "download failed ($LASTEXITCODE)" }
+          $actual = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+          if ($actual -ne $env:FLUTTER_ARCHIVE_SHA256) { throw "Flutter archive checksum mismatch: $actual" }
+          $dest = Join-Path $env:RUNNER_TOOL_CACHE "flutter-$($env:FLUTTER_VERSION)"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $dest
+          if ($LASTEXITCODE -ne 0) { throw "extraction failed ($LASTEXITCODE)" }
+          Remove-Item $zip
+          Join-Path $dest 'flutter\bin' | Out-File -Append -FilePath $env:GITHUB_PATH -Encoding utf8
 
       - name: Resolve dependencies
         run: flutter pub get --enforce-lockfile
