@@ -17,14 +17,18 @@ export function testConfig(over: Partial<ApiConfig> = {}): ApiConfig {
     logSecret: 'integration-log-secret-0123456789abcdefghij',
     allowedOrigins: [ORIGIN_OK],
     // The shared world's clock is frozen, so a window never rolls over: generous limits here, the dedicated rate tests set their own.
-    rate: { readPerClientPerMinute: 100_000, readPerOwnerPerMinute: 100_000, preflightPerAddressPerMinute: 100_000, authFailuresPerAddressPerMinute: 100_000 },
+    rate: { readPerClientPerMinute: 100_000, readPerOwnerPerMinute: 100_000, preflightPerAddressPerMinute: 100_000, authFailuresPerAddressPerMinute: 100_000, writePerClientPerMinute: 100_000, writePerOwnerPerMinute: 100_000 },
     statementTimeoutMs: 5000,
     ...over,
   };
 }
 
 export interface Res { status: number; headers: Headers; text: string; json: any }
-export interface CallOpts { token?: string; jwt?: string; auth?: string; headers?: Record<string, string>; remote?: string }
+export interface CallOpts {
+  token?: string; jwt?: string; auth?: string; headers?: Record<string, string>; remote?: string;
+  /** An object is sent as JSON (Content-Type: application/json unless overridden); a string is sent verbatim. */
+  body?: unknown;
+}
 
 export interface World {
   db: TestDatabase;
@@ -84,6 +88,10 @@ export async function buildWorld(opts: { config?: Partial<ApiConfig> } = {}): Pr
   tokens.writeOnly = (await mintToken(db.admin, a, { scopes: ['tasks:write', 'projects:write'] })).token;
   tokens.deleteOnly = (await mintToken(db.admin, a, { scopes: ['tasks:delete', 'projects:delete'] })).token;
   tokens.allowlist = (await mintToken(db.admin, a, { scopes: ['projects:read', 'tasks:read'], projectIds: [ids.pA1!] })).token;
+  tokens.rw = (await mintToken(db.admin, a, { scopes: ['projects:read', 'projects:write', 'tasks:read', 'tasks:write'], name: 'read+write' })).token;
+  tokens.all = (await mintToken(db.admin, a, { scopes: ['projects:read', 'projects:write', 'projects:delete', 'tasks:read', 'tasks:write', 'tasks:delete'], name: 'everything' })).token;
+  tokens.rwAllow = (await mintToken(db.admin, a, { scopes: ['projects:read', 'tasks:read', 'tasks:write', 'tasks:delete'], projectIds: [ids.pA1!] })).token;
+  tokens.allB = (await mintToken(db.admin, b, { scopes: ['projects:read', 'projects:write', 'projects:delete', 'tasks:read', 'tasks:write', 'tasks:delete'] })).token;
   tokens.expired = (await mintToken(db.admin, a, { scopes: ['projects:read', 'tasks:read'], expiresInSeconds: -5 })).token;
   const revoked = await mintToken(db.admin, a, { scopes: ['projects:read', 'tasks:read'] });
   await db.admin.query('update nexora_rest.tokens set revoked_at = now() where id = $1', [revoked.tokenId]);
@@ -113,7 +121,12 @@ export async function buildWorld(opts: { config?: Partial<ApiConfig> } = {}): Pr
     const headers: Record<string, string> = { ...(o.headers ?? {}) };
     const bearer = o.auth ?? (o.token ? `Bearer ${o.token}` : o.jwt ? `Bearer ${o.jwt}` : undefined);
     if (bearer !== undefined) headers.authorization = bearer;
-    const res = await handler(new Request(`http://api.test${path}`, { method, headers }), { remoteAddress: o.remote ?? '127.0.0.1' });
+    let payload: string | undefined;
+    if (o.body !== undefined) {
+      payload = typeof o.body === 'string' ? o.body : JSON.stringify(o.body);
+      if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type') && typeof o.body !== 'string') headers['content-type'] = 'application/json';
+    }
+    const res = await handler(new Request(`http://api.test${path}`, { method, headers, body: payload }), { remoteAddress: o.remote ?? '127.0.0.1' });
     const text = await res.text();
     let json: any = null;
     try { json = text ? JSON.parse(text) : null; } catch { json = null; }

@@ -77,7 +77,7 @@ describe('token lookup', () => {
 });
 
 describe('failures are reported honestly and without details', () => {
-  const stub = (over: Partial<Db>): Db => ({ lookupToken: async () => null, readAs: async () => { throw new Error('unused'); }, ...over });
+  const stub = (over: Partial<Db>): Db => ({ lookupToken: async () => null, readAs: async () => { throw new Error('unused'); }, writeAs: async () => { throw new Error('unused'); }, ...over });
   const grant = { tokenId: 't', clientId: 'c', ownerId: '8d273b21-cf69-4f3e-b976-e68618c3615c', scopes: ['tasks:read', 'projects:read'], projectIds: null };
 
   test('a query cancelled by the timeout is 503 with Retry-After, not an empty success', async () => {

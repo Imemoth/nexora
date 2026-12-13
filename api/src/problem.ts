@@ -57,6 +57,19 @@ export const problems = {
     new ApiError(405, 'method_not_allowed', 'A metódus nem támogatott', 'Az útvonal ezt a metódust nem támogatja.', { headers: { Allow: allow } }),
   validationFailed: (errors: FieldError[]) =>
     new ApiError(422, 'validation_failed', 'Érvénytelen mezők', 'A kérelem egy vagy több mezője érvénytelen.', { errors }),
+  invalidIdempotencyKey: (detail: string) => new ApiError(400, 'invalid_idempotency_key', 'Érvénytelen idempotenciakulcs', detail),
+  invalidPrecondition: (detail: string) => new ApiError(400, 'invalid_precondition', 'Érvénytelen előfeltétel', detail),
+  preconditionRequired: () =>
+    new ApiError(428, 'precondition_required', 'Előfeltétel szükséges', 'Add meg az If-Match fejlécet a művelet előtt kiolvasott ETag-gel.'),
+  staleVersion: () => new ApiError(412, 'stale_version', 'Elavult verzió', 'Az erőforrás közben megváltozott. Olvasd ki újra, és próbáld az aktuális ETag-gel.'),
+  payloadTooLarge: () => new ApiError(413, 'payload_too_large', 'Túl nagy kérés', 'A kérés törzse legfeljebb 64 KiB lehet.'),
+  unsupportedMediaType: () => new ApiError(415, 'unsupported_media_type', 'Nem támogatott tartalomtípus', 'A Content-Type legyen application/json.'),
+  idempotencyConflict: () =>
+    new ApiError(409, 'idempotency_conflict', 'Idempotenciaütközés', 'Ez a kulcs már más tartalmú kéréshez tartozik. Új kéréshez új kulcs kell.'),
+  resourceNotEmpty: () => new ApiError(409, 'resource_not_empty', 'Az erőforrás nem üres', 'Előbb töröld vagy helyezd át a benne lévő élő elemeket.'),
+  lastProject: () => new ApiError(409, 'last_project', 'Utolsó projekt', 'A fiók utolsó élő projektje nem törölhető.'),
+  blockedByConflict: () =>
+    new ApiError(409, 'blocked_by_conflict', 'Feloldatlan szinkronütközés', 'Az erőforráshoz feloldatlan asztali szinkronütközés tartozik. Oldd fel az alkalmazásban.'),
   rateLimited: (retryAfterSeconds: number) =>
     new ApiError(429, 'rate_limited', 'Túl sok kérés', 'Túllépted a híváskorlátot. Próbáld újra a Retry-After idő után.', {
       headers: { 'Retry-After': String(retryAfterSeconds) },

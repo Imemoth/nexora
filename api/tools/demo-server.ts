@@ -16,7 +16,7 @@ if (!out) throw new Error('usage: node tools/demo-server.ts <out.json> [port]');
 const w = await buildWorld();
 const handler = createHandler({
   db: createPgDb(w.db.api, 5000),
-  config: testConfig({ rate: { readPerClientPerMinute: 120, readPerOwnerPerMinute: 240, preflightPerAddressPerMinute: 120, authFailuresPerAddressPerMinute: 30 } }),
+  config: testConfig({ rate: { readPerClientPerMinute: 120, readPerOwnerPerMinute: 240, preflightPerAddressPerMinute: 120, authFailuresPerAddressPerMinute: 30, writePerClientPerMinute: 100_000, writePerOwnerPerMinute: 100_000 } }),
   now: Date.now,
   log: (e) => process.stdout.write(`${JSON.stringify(e)}\n`),
 });

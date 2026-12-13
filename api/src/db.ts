@@ -20,6 +20,9 @@ export interface Session {
 export interface Db {
   lookupToken(hash: Buffer): Promise<TokenGrant | null>;
   readAs<T>(ownerId: string, fn: (s: Session) => Promise<T>): Promise<T>;
+  /** One read-write transaction as the runtime role itself (no role switch): the caller's id in the claims is the only identity the
+   *  SECURITY DEFINER write functions accept. Everything commits together or not at all. */
+  writeAs<T>(ownerId: string, fn: (s: Session) => Promise<T>): Promise<T>;
 }
 
 export class DbUnavailableError extends Error {
@@ -61,6 +64,25 @@ export function createPgDb(pool: pg.Pool, statementTimeoutMs: number): Db {
           `select set_config('request.jwt.claims', $1, true), set_config('statement_timeout', $2, true)`,
           [JSON.stringify({ sub: ownerId, role: 'authenticated' }), String(statementTimeoutMs)]);
         await client.query('set local role authenticated');
+        const result = await fn({ query: async (sql, params) => (await client.query(sql, params as unknown[] | undefined)).rows });
+        await client.query('commit');
+        return result;
+      } catch (e) {
+        try { await client.query('rollback'); } catch { broken = true; }
+        throw e;
+      } finally {
+        client.release(broken);
+      }
+    },
+
+    async writeAs(ownerId, fn) {
+      const client = await connect();
+      let broken = false;
+      try {
+        await client.query('begin');
+        await client.query(
+          `select set_config('request.jwt.claims', $1, true), set_config('statement_timeout', $2, true), set_config('lock_timeout', $2, true)`,
+          [JSON.stringify({ sub: ownerId, role: 'authenticated' }), String(statementTimeoutMs)]);
         const result = await fn({ query: async (sql, params) => (await client.query(sql, params as unknown[] | undefined)).rows });
         await client.query('commit');
         return result;

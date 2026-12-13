@@ -122,12 +122,13 @@ begin
 
   perform pg_temp.assert('token_table_has_rls_enabled',
     (select relrowsecurity from pg_class where oid = 'nexora_rest.tokens'::regclass));
-  -- exact EXECUTE matrix of the schema: owner everywhere, the runtime role only on the lookup, nobody else
+  -- exact EXECUTE matrix of the token functions: owner everywhere, the runtime role only on the lookup, nobody else
   perform pg_temp.assert('execute_acl_of_nexora_rest_is_exact',
     not exists (
       (select p.oid::regprocedure::text fn, coalesce(a2.grantee::regrole::text, 'PUBLIC') g
          from pg_proc p, lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a2
         where p.pronamespace = 'nexora_rest'::regnamespace and a2.privilege_type = 'EXECUTE'
+          and p.proname in ('register_token', 'revoke_token', 'token_lookup')   -- the write functions are pinned in api_writes_test.sql
        except select * from (values
           ('nexora_rest.register_token(uuid,uuid,text,text[],uuid[],timestamp with time zone,bytea)', 'postgres'),
           ('nexora_rest.revoke_token(uuid)', 'postgres'),

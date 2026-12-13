@@ -1,8 +1,8 @@
 {
   "info": {
-    "name": "Nexora REST API v1 (round 1: read)",
+    "name": "Nexora REST API v1 (read and write)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "GET / HEAD / OPTIONS on projects and tasks. Set the variables below (synthetic local tokens only; never a real token in a shared collection)."
+    "description": "GET / HEAD / OPTIONS / POST / PUT / PATCH / DELETE on projects and tasks. Set the variables below (synthetic local tokens only; never a real token in a shared collection)."
   },
   "variable": [
     {
@@ -23,6 +23,14 @@
     },
     {
       "key": "tokenAllowlist",
+      "value": ""
+    },
+    {
+      "key": "tokenRw",
+      "value": ""
+    },
+    {
+      "key": "tokenAll",
       "value": ""
     },
     {
@@ -47,6 +55,22 @@
     },
     {
       "key": "cursor",
+      "value": ""
+    },
+    {
+      "key": "idemProject",
+      "value": ""
+    },
+    {
+      "key": "idemTask",
+      "value": ""
+    },
+    {
+      "key": "newProjectId",
+      "value": ""
+    },
+    {
+      "key": "newTaskId",
       "value": ""
     }
   ],
@@ -907,7 +931,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 204', () => pm.response.to.have.status(204));",
-                  "pm.test('Allow', () => pm.expect(pm.response.headers.get('Allow')).to.eql('GET, HEAD, OPTIONS'));"
+                  "pm.test('Allow', () => pm.expect(pm.response.headers.get('Allow')).to.eql('GET, HEAD, POST, OPTIONS'));"
                 ]
               }
             }
@@ -923,6 +947,37 @@
               "path": [
                 "v1",
                 "tasks"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "OPTIONS on a detail route (no auth)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));",
+                  "pm.test('Allow', () => pm.expect(pm.response.headers.get('Allow')).to.eql('GET, HEAD, PUT, PATCH, DELETE, OPTIONS'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "OPTIONS",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tasks",
+                "{{taskId}}"
               ],
               "query": []
             }
@@ -1002,7 +1057,7 @@
           }
         },
         {
-          "name": "POST not implemented in round 1 -> 405",
+          "name": "PATCH on a collection -> 405 with that route's Allow",
           "event": [
             {
               "listen": "test",
@@ -1010,13 +1065,13 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 405', () => pm.response.to.have.status(405));",
-                  "pm.test('Allow', () => pm.expect(pm.response.headers.get('Allow')).to.eql('GET, HEAD, OPTIONS'));"
+                  "pm.test('Allow', () => pm.expect(pm.response.headers.get('Allow')).to.eql('GET, HEAD, POST, OPTIONS'));"
                 ]
               }
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "PATCH",
             "header": [
               {
                 "key": "Authorization",
@@ -1031,6 +1086,743 @@
               "path": [
                 "v1",
                 "tasks"
+              ],
+              "query": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Writes (run this folder top to bottom; it creates and deletes its own synthetic data)",
+      "item": [
+        {
+          "name": "POST project without Idempotency-Key -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('problem+json code invalid_idempotency_key', () => { pm.expect(pm.response.headers.get('Content-Type')).to.eql('application/problem+json'); const b = pm.response.json(); pm.expect(b.code).to.eql('invalid_idempotency_key'); pm.expect(b.request_id).to.eql(pm.response.headers.get('X-Request-ID')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRw}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman projekt\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/projects",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "projects"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST project -> 201 (Location, ETag)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idemProject', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json(); pm.collectionVariables.set('newProjectId', b.id);",
+                  "pm.test('Location + ETag', () => { pm.expect(pm.response.headers.get('Location')).to.eql('/v1/projects/' + pm.response.json().id); pm.expect(pm.response.headers.get('ETag')).to.eql('\"project-v1-1\"'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRw}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemProject}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman projekt\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/projects",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "projects"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST project again with the same key -> replay",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('replayed, same id', () => { pm.expect(pm.response.headers.get('Idempotency-Replayed')).to.eql('true'); pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('newProjectId')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRw}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemProject}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman projekt\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/projects",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "projects"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST project, same key, other body -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('problem+json code idempotency_conflict', () => { pm.expect(pm.response.headers.get('Content-Type')).to.eql('application/problem+json'); const b = pm.response.json(); pm.expect(b.code).to.eql('idempotency_conflict'); pm.expect(b.request_id).to.eql(pm.response.headers.get('X-Request-ID')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRw}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemProject}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Mas nev\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/projects",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "projects"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST task -> 201",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idemTask', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('newTaskId', pm.response.json().id);",
+                  "pm.test('defaults', () => { const b = pm.response.json(); pm.expect(b.status).to.eql('open'); pm.expect(b.priority).to.eql('none'); pm.expect(b.completed_at).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRw}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemTask}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"project_id\": \"{{newProjectId}}\",\n  \"title\": \"Postman feladat\",\n  \"due_date\": \"2027-09-01\",\n  \"due_time\": \"09:30\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tasks"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST task with an unknown field -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('problem+json code validation_failed', () => { pm.expect(pm.response.headers.get('Content-Type')).to.eql('application/problem+json'); const b = pm.response.json(); pm.expect(b.code).to.eql('validation_failed'); pm.expect(b.request_id).to.eql(pm.response.headers.get('X-Request-ID')); });",
+                  "pm.test('field error', () => pm.expect(pm.response.json().errors[0].code).to.eql('unknown_field'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRw}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"project_id\": \"{{newProjectId}}\", \"title\": \"x\", \"bogus\": 1 }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tasks"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "PATCH task without If-Match -> 428",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 428', () => pm.response.to.have.status(428));",
+                  "pm.test('problem+json code precondition_required', () => { pm.expect(pm.response.headers.get('Content-Type')).to.eql('application/problem+json'); const b = pm.response.json(); pm.expect(b.code).to.eql('precondition_required'); pm.expect(b.request_id).to.eql(pm.response.headers.get('X-Request-ID')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRw}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"done\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/tasks/{{newTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tasks",
+                "{{newTaskId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "PATCH task with a stale tag -> 412",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 412', () => pm.response.to.have.status(412));",
+                  "pm.test('problem+json code stale_version', () => { pm.expect(pm.response.headers.get('Content-Type')).to.eql('application/problem+json'); const b = pm.response.json(); pm.expect(b.code).to.eql('stale_version'); pm.expect(b.request_id).to.eql(pm.response.headers.get('X-Request-ID')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRw}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"task-v1-99\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"done\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/tasks/{{newTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tasks",
+                "{{newTaskId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "PATCH task -> done (200, ETag v2)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('completed_at set, ETag v2', () => { pm.expect(pm.response.json().completed_at).to.be.a('string'); pm.expect(pm.response.headers.get('ETag')).to.eql('\"task-v1-2\"'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRw}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"task-v1-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"done\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/tasks/{{newTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tasks",
+                "{{newTaskId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "PUT task (replace everything) -> 200, no ETag header",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('replaced, completed_at cleared, no ETag', () => { const b = pm.response.json(); pm.expect(b.title).to.eql('Postman csere'); pm.expect(b.completed_at).to.eql(null); pm.expect(pm.response.headers.has('ETag')).to.eql(false); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRw}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"task-v1-2\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"parent_id\": null,\n  \"title\": \"Postman csere\",\n  \"notes\": \"\",\n  \"status\": \"open\",\n  \"priority\": \"low\",\n  \"due_date\": null,\n  \"due_time\": null,\n  \"sort_order\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/tasks/{{newTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tasks",
+                "{{newTaskId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "DELETE project that still has a task -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('problem+json code resource_not_empty', () => { pm.expect(pm.response.headers.get('Content-Type')).to.eql('application/problem+json'); const b = pm.response.json(); pm.expect(b.code).to.eql('resource_not_empty'); pm.expect(b.request_id).to.eql(pm.response.headers.get('X-Request-ID')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenAll}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"project-v1-1\""
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/projects/{{newProjectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "projects",
+                "{{newProjectId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "DELETE task with a read+write token -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('problem+json code insufficient_scope', () => { pm.expect(pm.response.headers.get('Content-Type')).to.eql('application/problem+json'); const b = pm.response.json(); pm.expect(b.code).to.eql('insufficient_scope'); pm.expect(b.request_id).to.eql(pm.response.headers.get('X-Request-ID')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRw}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"task-v1-3\""
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/tasks/{{newTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tasks",
+                "{{newTaskId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "DELETE task -> 204",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));",
+                  "pm.test('no body', () => pm.expect(pm.response.text()).to.eql(''));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenAll}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"task-v1-3\""
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/tasks/{{newTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tasks",
+                "{{newTaskId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET the deleted task -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('problem+json code not_found', () => { pm.expect(pm.response.headers.get('Content-Type')).to.eql('application/problem+json'); const b = pm.response.json(); pm.expect(b.code).to.eql('not_found'); pm.expect(b.request_id).to.eql(pm.response.headers.get('X-Request-ID')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenAll}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/tasks/{{newTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tasks",
+                "{{newTaskId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "DELETE project -> 204",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenAll}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"project-v1-1\""
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/projects/{{newProjectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "projects",
+                "{{newProjectId}}"
               ],
               "query": []
             }

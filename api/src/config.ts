@@ -4,6 +4,8 @@
 export interface RateConfig {
   readPerClientPerMinute: number;
   readPerOwnerPerMinute: number;
+  writePerClientPerMinute: number;
+  writePerOwnerPerMinute: number;
   preflightPerAddressPerMinute: number;
   authFailuresPerAddressPerMinute: number;
 }
@@ -54,6 +56,8 @@ export function loadConfig(env: Record<string, string | undefined>): RuntimeConf
       rate: {
         readPerClientPerMinute: int(env, 'NEXORA_API_READS_PER_CLIENT_PER_MIN', 120, 1, 1_000_000),
         readPerOwnerPerMinute: int(env, 'NEXORA_API_READS_PER_OWNER_PER_MIN', 240, 1, 1_000_000),
+        writePerClientPerMinute: int(env, 'NEXORA_API_WRITES_PER_CLIENT_PER_MIN', 30, 1, 1_000_000),
+        writePerOwnerPerMinute: int(env, 'NEXORA_API_WRITES_PER_OWNER_PER_MIN', 60, 1, 1_000_000),
         preflightPerAddressPerMinute: int(env, 'NEXORA_API_PREFLIGHT_PER_ADDRESS_PER_MIN', 120, 1, 1_000_000),
         authFailuresPerAddressPerMinute: int(env, 'NEXORA_API_AUTH_FAILURES_PER_ADDRESS_PER_MIN', 30, 1, 1_000_000),
       },

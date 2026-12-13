@@ -175,7 +175,7 @@ describe('project allow-list tokens', () => {
 
 describe('rate limits', () => {
   test('the 6th read of a client within the window is 429 with Retry-After; HEAD counts; other clients are unaffected; the window resets', async () => {
-    const h = w.makeHandler({ config: { rate: { readPerClientPerMinute: 5, readPerOwnerPerMinute: 100, preflightPerAddressPerMinute: 100, authFailuresPerAddressPerMinute: 100 } } });
+    const h = w.makeHandler({ config: { rate: { readPerClientPerMinute: 5, readPerOwnerPerMinute: 100, preflightPerAddressPerMinute: 100, authFailuresPerAddressPerMinute: 100, writePerClientPerMinute: 100_000, writePerOwnerPerMinute: 100_000 } } });
     const go = async (m: string, token: string) => h(new Request('http://api.test/v1/projects', { method: m, headers: { authorization: `Bearer ${token}` } }));
     for (let i = 0; i < 4; i++) assert.equal((await go('GET', w.tokens.full!)).status, 200);
     assert.equal((await go('HEAD', w.tokens.full!)).status, 200);
@@ -193,7 +193,7 @@ describe('rate limits', () => {
   });
 
   test('clients of one account also share an owner-wide cap', async () => {
-    const h = w.makeHandler({ config: { rate: { readPerClientPerMinute: 3, readPerOwnerPerMinute: 4, preflightPerAddressPerMinute: 100, authFailuresPerAddressPerMinute: 100 } } });
+    const h = w.makeHandler({ config: { rate: { readPerClientPerMinute: 3, readPerOwnerPerMinute: 4, preflightPerAddressPerMinute: 100, authFailuresPerAddressPerMinute: 100, writePerClientPerMinute: 100_000, writePerOwnerPerMinute: 100_000 } } });
     const go = async (token: string) => (await h(new Request('http://api.test/v1/projects', { headers: { authorization: `Bearer ${token}` } }))).status;
     assert.deepEqual([await go(w.tokens.full!), await go(w.tokens.full!), await go(w.tokens.full!)], [200, 200, 200]);
     assert.equal(await go(w.tokens.projectsOnly!), 200);
@@ -202,7 +202,7 @@ describe('rate limits', () => {
   });
 
   test('repeated failed authentication from one address turns 401 into 429, valid callers and other addresses are unaffected', async () => {
-    const h = w.makeHandler({ config: { rate: { readPerClientPerMinute: 100, readPerOwnerPerMinute: 100, preflightPerAddressPerMinute: 100, authFailuresPerAddressPerMinute: 3 } } });
+    const h = w.makeHandler({ config: { rate: { readPerClientPerMinute: 100, readPerOwnerPerMinute: 100, preflightPerAddressPerMinute: 100, authFailuresPerAddressPerMinute: 3, writePerClientPerMinute: 100_000, writePerOwnerPerMinute: 100_000 } } });
     const go = async (token: string, remote: string) => (await h(new Request('http://api.test/v1/tasks', { headers: { authorization: `Bearer ${token}` } }), { remoteAddress: remote }));
     for (let i = 0; i < 3; i++) assert.equal((await go('nxr_bad', '10.0.0.1')).status, 401);
     const blocked = await go('nxr_bad', '10.0.0.1');
@@ -214,12 +214,12 @@ describe('rate limits', () => {
 });
 
 describe('OPTIONS, CORS and routing', () => {
-  const allow = 'GET, HEAD, OPTIONS';
+  const allowFor = (p: string): string => (/\/v1\/(projects|tasks)$/.test(p) ? 'GET, HEAD, POST, OPTIONS' : 'GET, HEAD, PUT, PATCH, DELETE, OPTIONS');
   test('OPTIONS needs no credentials and answers 204 with the exact Allow list and no body', async () => {
     for (const p of READS()) {
       const r = await w.call('OPTIONS', p);
       assert.equal(r.status, 204, p);
-      assert.equal(r.headers.get('allow'), allow);
+      assert.equal(r.headers.get('allow'), allowFor(p));
       assert.equal(r.text, '');
       assert.equal(r.headers.get('cache-control'), 'no-store');
       assert.match(r.headers.get('x-request-id') ?? '', /^[0-9a-f-]{36}$/);
@@ -232,7 +232,7 @@ describe('OPTIONS, CORS and routing', () => {
     assert.equal(r.status, 204);
     assert.equal(r.headers.get('access-control-allow-origin'), ORIGIN_OK);
     assert.match(r.headers.get('vary') ?? '', /Origin/);
-    assert.equal(r.headers.get('access-control-allow-methods'), allow);
+    assert.equal(r.headers.get('access-control-allow-methods'), allowFor('/v1/tasks'));
     const hdrs = (r.headers.get('access-control-allow-headers') ?? '').split(',').map((x) => x.trim().toLowerCase()).sort();
     assert.deepEqual(hdrs, ['authorization', 'content-type', 'idempotency-key', 'if-match']);
     const exposed = (r.headers.get('access-control-expose-headers') ?? '').split(',').map((x) => x.trim().toLowerCase()).sort();
@@ -262,7 +262,7 @@ describe('OPTIONS, CORS and routing', () => {
   });
 
   test('preflight is rate limited per address with a body-less 429', async () => {
-    const h = w.makeHandler({ config: { rate: { readPerClientPerMinute: 100, readPerOwnerPerMinute: 100, preflightPerAddressPerMinute: 3, authFailuresPerAddressPerMinute: 100 } } });
+    const h = w.makeHandler({ config: { rate: { readPerClientPerMinute: 100, readPerOwnerPerMinute: 100, preflightPerAddressPerMinute: 3, authFailuresPerAddressPerMinute: 100, writePerClientPerMinute: 100_000, writePerOwnerPerMinute: 100_000 } } });
     const go = () => h(new Request('http://api.test/v1/tasks', { method: 'OPTIONS' }), { remoteAddress: '10.9.9.9' });
     for (let i = 0; i < 3; i++) assert.equal((await go()).status, 204);
     const r = await go();
@@ -271,11 +271,11 @@ describe('OPTIONS, CORS and routing', () => {
     assert.equal(await r.text(), '');
   });
 
-  test('methods that are not implemented yet are 405 with Allow; unknown routes are 404', async () => {
-    for (const [m, p] of [['POST', '/v1/tasks'], ['POST', '/v1/projects'], ['PUT', `/v1/tasks/${w.ids.t1}`], ['PATCH', `/v1/tasks/${w.ids.t1}`], ['DELETE', `/v1/projects/${w.ids.pA1}`], ['PATCH', '/v1/tasks']] as const) {
+  test('methods a route does not offer are 405 with that route\'s own Allow; unknown routes are 404', async () => {
+    for (const [m, p] of [['PATCH', '/v1/tasks'], ['PUT', '/v1/projects'], ['DELETE', '/v1/tasks'], ['POST', `/v1/tasks/${w.ids.t1}`], ['POST', `/v1/projects/${w.ids.pA1}`], ['PURGE', '/v1/tasks']] as const) {
       const r = await w.call(m, p, { token: w.tokens.full });
       assert.equal(r.status, 405, `${m} ${p}`);
-      assert.equal(r.headers.get('allow'), allow);
+      assert.equal(r.headers.get('allow'), allowFor(p), `${m} ${p}`);
       assert.equal(problem(r.json), null);
     }
     for (const p of ['/', '/v1', '/v1/', '/v1/tasks/', '/v1/nope', '/v2/tasks', '/v1/tasks/x/y', '/v1/projects/' + w.ids.pA1 + '/tasks']) {

@@ -1,7 +1,10 @@
 // Node adapter: binds the framework-free handler to a loopback HTTP server. It converts the incoming message into a Fetch
-// Request (never reading a body: round 1 serves only body-less methods) and writes the Response back. It never logs request
-// content; the one startup line carries no secret. Listening beyond loopback is a deployment decision made in front of it.
+// Request and writes the Response back. The body of a POST/PUT/PATCH is handed over as a stream (the handler enforces the
+// 64 KiB cap while reading, so an oversized upload is never buffered); GET, HEAD, DELETE and OPTIONS get no body at all.
+// It never logs request content; the one startup line carries no secret. Listening beyond loopback is a deployment
+// decision made in front of it.
 import { createServer } from 'node:http';
+import { Readable } from 'node:stream';
 import { Pool } from 'pg';
 import { loadConfig } from './config.ts';
 import { createPgDb } from './db.ts';
@@ -16,10 +19,19 @@ export function toNodeListener(handler: ApiHandler) {
         else if (v !== undefined) headers.set(k, v);
       }
       const url = `http://${req.headers.host ?? 'localhost'}${req.url ?? '/'}`;
-      const response = await handler(new Request(url, { method: req.method ?? 'GET', headers }), { remoteAddress: req.socket.remoteAddress ?? 'unknown' });
-      res.writeHead(response.status, Object.fromEntries(response.headers));
+      const method = (req.method ?? 'GET').toUpperCase();
+      const init: RequestInit & { duplex?: 'half' } = { method, headers };
+      if (method === 'POST' || method === 'PUT' || method === 'PATCH') {
+        init.body = Readable.toWeb(req) as unknown as ReadableStream;
+        init.duplex = 'half';
+      }
+      const response = await handler(new Request(url, init), { remoteAddress: req.socket.remoteAddress ?? 'unknown' });
+      const out = Object.fromEntries(response.headers);
+      // After a refused upload the rest of the body is not read: close the connection instead of draining it.
+      if (response.status === 413) out.connection = 'close';
+      res.writeHead(response.status, out);
       res.end(Buffer.from(await response.arrayBuffer()));
-      req.resume();
+      if (response.status === 413) res.once('finish', () => req.destroy()); else req.resume();
     } catch {
       if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/problem+json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ type: 'urn:nexora:problem:internal-error', title: 'Belső hiba', status: 500, code: 'internal_error' }));

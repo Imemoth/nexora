@@ -499,7 +499,7 @@
         ],
         "responses": {
           "200": {
-            "description": "A kiszolgáló által előállított normalizált reprezentáció; az új ETag külön GET-tel kérhető le.",
+            "description": "A kiszolgáló által előállított normalizált reprezentáció. A PUT-válasz szándékosan nem tartalmaz ETag fejlécet; az új tag GET vagy HEAD kéréssel kérhető le.",
             "headers": {
               "X-Request-ID": {
                 "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
@@ -1448,7 +1448,7 @@
         ],
         "responses": {
           "200": {
-            "description": "A kiszolgáló által előállított normalizált reprezentáció; az új ETag külön GET-tel kérhető le.",
+            "description": "A kiszolgáló által előállított normalizált reprezentáció. A PUT-válasz szándékosan nem tartalmaz ETag fejlécet; az új tag GET vagy HEAD kéréssel kérhető le.",
             "headers": {
               "X-Request-ID": {
                 "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
@@ -2544,7 +2544,7 @@
             "type": "string"
           },
           "code": {
-            "type": "string"
+            "$ref": "#/components/schemas/ProblemCode"
           },
           "request_id": {
             "type": "string"
@@ -2558,7 +2558,7 @@
                   "type": "string"
                 },
                 "code": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/FieldErrorCode"
                 },
                 "message": {
                   "type": "string"
@@ -2580,11 +2580,62 @@
           "code",
           "request_id"
         ]
+      },
+      "ProblemCode": {
+        "type": "string",
+        "description": "Gépileg stabil hibakód (a `Problem.code` értéke). A HTTP-státuszhoz tartozó kódok a megfelelő válasz `x-nexora-codes` listájában vannak; a `method_not_allowed` (405, `Allow` fejléccel) útvonalonként érvényes, a metódusok az OPTIONS válaszban láthatók.",
+        "enum": [
+          "invalid_request",
+          "invalid_cursor",
+          "invalid_id",
+          "invalid_idempotency_key",
+          "invalid_precondition",
+          "authentication_required",
+          "invalid_token",
+          "insufficient_scope",
+          "origin_not_allowed",
+          "not_found",
+          "route_not_found",
+          "idempotency_conflict",
+          "resource_not_empty",
+          "last_project",
+          "blocked_by_conflict",
+          "stale_version",
+          "payload_too_large",
+          "unsupported_media_type",
+          "validation_failed",
+          "precondition_required",
+          "rate_limited",
+          "internal_error",
+          "service_unavailable",
+          "method_not_allowed"
+        ]
+      },
+      "FieldErrorCode": {
+        "type": "string",
+        "description": "Az `errors[].code` értéke (422 `validation_failed`). Lekérdezési paramétereknél: `unknown_parameter`, `duplicate_parameter`, `invalid_range`, `invalid_value`; törzsmezőknél a többi. A `$` mező a törzs egészére vonatkozik (`invalid_type`, `empty_patch`).",
+        "enum": [
+          "required",
+          "invalid_type",
+          "invalid_value",
+          "too_short",
+          "too_long",
+          "null_not_allowed",
+          "unknown_field",
+          "read_only",
+          "empty_patch",
+          "requires_due_date",
+          "invalid_reference",
+          "out_of_range",
+          "unknown_parameter",
+          "duplicate_parameter",
+          "invalid_range"
+        ]
       }
     },
     "responses": {
       "Problem400": {
-        "description": "Értelmezhetetlen kérés, érvénytelen kurzor, tag vagy idempotenciakulcs.",
+        "description": "Értelmezhetetlen kérés. Kódok: `invalid_request` (hibás kérés), `invalid_cursor`, `invalid_id`, `invalid_idempotency_key` (hiányzó vagy szabálytalan Idempotency-Key a POST-nál), `invalid_precondition` (az If-Match nem pontosan egy idézett, erős `\"<fajta>-v1-<n>\"` tag; `*`, `W/` és lista tilos).",
         "headers": {
           "X-Request-ID": {
             "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
@@ -2604,9 +2655,24 @@
           "application/problem+json": {
             "schema": {
               "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:nexora:problem:invalid-precondition",
+              "title": "Érvénytelen előfeltétel",
+              "status": 400,
+              "detail": "Az If-Match pontosan egy idézett, erős ETag lehet.",
+              "code": "invalid_precondition",
+              "request_id": "demo-precondition-1"
             }
           }
-        }
+        },
+        "x-nexora-codes": [
+          "invalid_request",
+          "invalid_cursor",
+          "invalid_id",
+          "invalid_idempotency_key",
+          "invalid_precondition"
+        ]
       },
       "Problem401": {
         "description": "Hiányzó, érvénytelen, lejárt vagy visszavont hitelesítés.",
@@ -2637,7 +2703,11 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
-        }
+        },
+        "x-nexora-codes": [
+          "authentication_required",
+          "invalid_token"
+        ]
       },
       "Problem403": {
         "description": "A szükséges scope vagy fiókszintű műveleti jogosultság hiányzik.",
@@ -2662,7 +2732,11 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
-        }
+        },
+        "x-nexora-codes": [
+          "insufficient_scope",
+          "origin_not_allowed"
+        ]
       },
       "Problem422": {
         "description": "A kérelem mezői vagy szűrői érvénytelenek.",
@@ -2687,7 +2761,10 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
-        }
+        },
+        "x-nexora-codes": [
+          "validation_failed"
+        ]
       },
       "Problem429": {
         "description": "Túl sok kérés.",
@@ -2719,7 +2796,10 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
-        }
+        },
+        "x-nexora-codes": [
+          "rate_limited"
+        ]
       },
       "Problem500": {
         "description": "Nem várt szerverhiba.",
@@ -2744,7 +2824,10 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
-        }
+        },
+        "x-nexora-codes": [
+          "internal_error"
+        ]
       },
       "Problem503": {
         "description": "Átmeneti kiszolgálási hiba.",
@@ -2776,7 +2859,10 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
-        }
+        },
+        "x-nexora-codes": [
+          "service_unavailable"
+        ]
       },
       "HeadersOnly400": {
         "description": "Értelmezhetetlen kérés, érvénytelen kurzor, tag vagy idempotenciakulcs.",
@@ -2925,7 +3011,7 @@
         }
       },
       "Problem404": {
-        "description": "Nincs elérhető erőforrás ezen az azonosítón.",
+        "description": "Nincs elérhető erőforrás ezen az azonosítón. Ide tartozik az is, ha a hívó számára nem látható (idegen, törölt vagy a token projektlistáján kívüli) projektre hivatkozik a `project_id`, valamint az ismeretlen útvonal (`route_not_found`).",
         "headers": {
           "X-Request-ID": {
             "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
@@ -2947,10 +3033,14 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
-        }
+        },
+        "x-nexora-codes": [
+          "not_found",
+          "route_not_found"
+        ]
       },
       "Problem409": {
-        "description": "Domain- vagy idempotenciaütközés; az írás nem történt meg.",
+        "description": "Domain- vagy idempotenciaütközés; az írás nem történt meg. Kódok: `idempotency_conflict` (ugyanaz a kulcs más tartalommal), `resource_not_empty` (a projektben vagy feladatban élő gyerek van), `last_project` (az utolsó élő projekt nem törölhető), `blocked_by_conflict` (kizárólag ugyanahhoz az erőforráshoz tartozó, már nyitott asztali szinkronütközés; testvér, szülő vagy gyerek ütközése nem blokkol).",
         "headers": {
           "X-Request-ID": {
             "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
@@ -2970,12 +3060,26 @@
           "application/problem+json": {
             "schema": {
               "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:nexora:problem:blocked-by-conflict",
+              "title": "Feloldatlan szinkronütközés",
+              "status": 409,
+              "detail": "Az erőforráshoz feloldatlan asztali szinkronütközés tartozik. Oldd fel az alkalmazásban.",
+              "code": "blocked_by_conflict",
+              "request_id": "demo-conflict-1"
             }
           }
-        }
+        },
+        "x-nexora-codes": [
+          "idempotency_conflict",
+          "resource_not_empty",
+          "last_project",
+          "blocked_by_conflict"
+        ]
       },
       "Problem413": {
-        "description": "A bejövő body túllépi a megengedett méretet.",
+        "description": "A bejövő body meghaladja a 64 KiB-ot (`payload_too_large`).",
         "headers": {
           "X-Request-ID": {
             "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
@@ -2997,10 +3101,13 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
-        }
+        },
+        "x-nexora-codes": [
+          "payload_too_large"
+        ]
       },
       "Problem415": {
-        "description": "Nem támogatott bejövő Content-Type.",
+        "description": "Nem támogatott bejövő Content-Type (`unsupported_media_type`); csak `application/json`.",
         "headers": {
           "X-Request-ID": {
             "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
@@ -3022,7 +3129,10 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
-        }
+        },
+        "x-nexora-codes": [
+          "unsupported_media_type"
+        ]
       },
       "HeadersOnly404": {
         "description": "Nincs elérhető erőforrás ezen az azonosítón.",
@@ -3043,7 +3153,7 @@
         }
       },
       "Problem412": {
-        "description": "Az If-Match nem az aktuális reprezentációra mutat.",
+        "description": "Az If-Match tag elavult vagy másfajta erőforráshoz tartozik (`stale_version`). Az írás nem történt meg, és az API soha nem hoz létre szinkronütközést: olvasd ki újra az erőforrást (GET vagy HEAD) az aktuális ETag-ért.",
         "headers": {
           "X-Request-ID": {
             "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
@@ -3073,10 +3183,13 @@
               "request_id": "demo-stale-1"
             }
           }
-        }
+        },
+        "x-nexora-codes": [
+          "stale_version"
+        ]
       },
       "Problem428": {
-        "description": "A kötelező If-Match fejléc hiányzik.",
+        "description": "A kötelező If-Match fejléc hiányzik (`precondition_required`).",
         "headers": {
           "X-Request-ID": {
             "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
@@ -3098,7 +3211,10 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
-        }
+        },
+        "x-nexora-codes": [
+          "precondition_required"
+        ]
       }
     }
   }
