@@ -1,0 +1,49 @@
+name: api-tests
+
+# REST API v1 (api/). Disposable PostgreSQL 17 service only: the tests build their own database from the repository migrations
+# and synthetic data. Never connects to the hosted Supabase project and uses no secrets.
+on:
+  pull_request:
+    paths: ['api/**', 'docs/api/**', 'supabase/**', '.github/workflows/api-tests.yml']
+  push:
+    branches: ['claude/**']
+    paths: ['api/**', 'docs/api/**', 'supabase/**', '.github/workflows/api-tests.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - name: Install (lockfile only, no scripts)
+        working-directory: api
+        run: npm ci --ignore-scripts
+      - name: Typecheck
+        working-directory: api
+        run: npm run typecheck
+      - name: Contract, unit and integration tests (real PostgreSQL, synthetic data)
+        working-directory: api
+        run: npm test
