@@ -412,7 +412,18 @@ abstract final class AppStrings {
   // The Trash (ADR 0005).
   static const trashTitle = 'Trash';
   static const trashOpen = 'Trash';
-  static const trashBack = 'Back to Projects';
+  static String trashBackTo(String where) => 'Back to $where';
+  static const trashAllProjects = 'All projects';
+  static String trashOnlyProject(String name) => 'Only $name';
+  static const trashOpenTasks = 'Tasks Trash';
+  static const trashOpenProjects = 'Projects Trash';
+  static const projectsColProject = 'Project';
+  static const projectsColActive = 'Active';
+  static const projectsColDone = 'Done';
+  static const projectsColOverdue = 'Overdue';
+  static const projectsOverdueHeading = 'Overdue tasks in';
+  static String overdueInProject(int n) => '$n overdue';
+  static const sideActionsHeading = 'Actions';
   static const trashTasksTab = 'Tasks';
   static const trashProjectsTab = 'Projects';
   static String trashTab(String name, int count) => '$name ($count)';
@@ -434,13 +445,22 @@ abstract final class AppStrings {
       };
   static String trashBlocked(String name) => 'Restore "$name" first.';
   static String trashPurgeTitle(String name) => 'Delete "$name" for good?';
-  static String trashPurgeBody(int tasks, bool isProject) => isProject
-      ? (tasks == 0
-            ? 'This project will be deleted for good on all your devices. This cannot be undone.'
-            : 'This project and its $tasks ${tasks == 1 ? 'task' : 'tasks'} will be deleted for good on all your devices. This cannot be undone.')
-      : (tasks <= 1
-            ? 'This task will be deleted for good on all your devices. This cannot be undone.'
-            : 'This task and its ${tasks - 1} ${tasks == 2 ? 'subtask' : 'subtasks'} will be deleted for good on all your devices. This cannot be undone.');
+  static String trashPurgeBody(
+    int tasks,
+    bool isProject, {
+    required bool synced,
+  }) {
+    // Local-only workspaces have no other device to speak of.
+    final where = synced ? ' on all your devices' : '';
+    return isProject
+        ? (tasks == 0
+              ? 'This project will be deleted for good$where. This cannot be undone.'
+              : 'This project and its $tasks ${tasks == 1 ? 'task' : 'tasks'} will be deleted for good$where. This cannot be undone.')
+        : (tasks <= 1
+              ? 'This task will be deleted for good$where. This cannot be undone.'
+              : 'This task and its ${tasks - 1} ${tasks == 2 ? 'subtask' : 'subtasks'} will be deleted for good$where. This cannot be undone.');
+  }
+
   static const dashNoteToday = 'due today';
   static const dashNoteOverdue = 'need attention';
   static const dashNoteNext7 = 'coming up';
@@ -606,6 +626,10 @@ abstract final class AppStrings {
   static String taskCount(int count) {
     return count == 1 ? '1 task' : '$count tasks';
   }
+
+  /// Header count while a status chip narrows the list: "2 of 11 tasks".
+  static String taskCountOf(int shown, int total) =>
+      '$shown of ${taskCount(total)}';
 
   static String progress(int done, int total) => '$done/$total';
 

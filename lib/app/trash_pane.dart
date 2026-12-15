@@ -12,10 +12,36 @@ import 'package:nexora/features/tasks/presentation/theme/nexora_colors.dart';
 /// The Trash (ADR 0005): the items moved here, restorable with their original
 /// ids, in a Tasks tab and a Projects tab. Deleting for good happens only here,
 /// after its own confirmation. Nothing is emptied automatically.
+///
+/// It opens from the Tasks list (on the Tasks tab, for the open project with an
+/// All projects switch), from the Projects overview (Projects tab) and from the
+/// Dashboard (Tasks tab, every project). Going back returns to where it opened.
 class TrashPane extends StatefulWidget {
-  const TrashPane({super.key, required this.onBack});
+  const TrashPane({
+    super.key,
+    required this.onBack,
+    required this.backLabel,
+    required this.synced,
+    this.initialTab = TrashKind.task,
+    this.projectId,
+    this.projectName,
+  });
 
   final VoidCallback onBack;
+
+  /// "Back to Home", "Back to Projects", "Back to Dashboard".
+  final String backLabel;
+
+  /// Whether this workspace synchronizes. Only the wording of the confirmation
+  /// depends on it.
+  final bool synced;
+
+  final TrashKind initialTab;
+
+  /// Set when opened from a project's task list: the Tasks tab shows only that
+  /// project until All projects is chosen.
+  final String? projectId;
+  final String? projectName;
 
   @override
   State<TrashPane> createState() => _TrashPaneState();
@@ -23,7 +49,8 @@ class TrashPane extends StatefulWidget {
 
 class _TrashPaneState extends State<TrashPane> {
   Future<List<TrashEntry>>? _entries;
-  TrashKind _tab = TrashKind.task;
+  late TrashKind _tab = widget.initialTab;
+  late bool _onlyProject = widget.projectId != null;
   bool _busy = false;
 
   @override
@@ -70,6 +97,7 @@ class _TrashPaneState extends State<TrashPane> {
       body: AppStrings.trashPurgeBody(
         entry.taskCount,
         entry.kind == TrashKind.project,
+        synced: widget.synced,
       ),
       confirmLabel: AppStrings.trashPurgeConfirm,
     );
@@ -96,7 +124,15 @@ class _TrashPaneState extends State<TrashPane> {
     return FutureBuilder<List<TrashEntry>>(
       future: _entries,
       builder: (context, snapshot) {
-        final all = snapshot.data ?? const <TrashEntry>[];
+        final everything = snapshot.data ?? const <TrashEntry>[];
+        // The project filter narrows tasks only; projects are never filtered.
+        final all = [
+          for (final e in everything)
+            if (!_onlyProject ||
+                e.kind == TrashKind.project ||
+                e.projectId == widget.projectId)
+              e,
+        ];
         final shown = [
           for (final e in all)
             if (e.kind == _tab) e,
@@ -112,7 +148,7 @@ class _TrashPaneState extends State<TrashPane> {
                   key: const ValueKey('trash-back'),
                   onPressed: widget.onBack,
                   icon: const Icon(Icons.arrow_back, size: 18),
-                  label: const Text(AppStrings.trashBack),
+                  label: Text(widget.backLabel),
                 ),
               ],
             ),
@@ -148,6 +184,28 @@ class _TrashPaneState extends State<TrashPane> {
                 ),
               ],
             ),
+            if (widget.projectId != null) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    key: const ValueKey('trash-scope-project'),
+                    label: Text(
+                      AppStrings.trashOnlyProject(widget.projectName ?? ''),
+                    ),
+                    selected: _onlyProject,
+                    onSelected: (_) => setState(() => _onlyProject = true),
+                  ),
+                  ChoiceChip(
+                    key: const ValueKey('trash-scope-all'),
+                    label: const Text(AppStrings.trashAllProjects),
+                    selected: !_onlyProject,
+                    onSelected: (_) => setState(() => _onlyProject = false),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 16),
             if (snapshot.connectionState != ConnectionState.done)
               const SizedBox.shrink()

@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nexora/app/nexora_app.dart';
 import 'package:nexora/features/tasks/application/demo_data.dart';
 import 'package:nexora/features/tasks/application/nav_selection.dart';
-import 'package:nexora/features/tasks/presentation/strings/app_strings.dart';
 import 'package:nexora/features/tasks/presentation/tasks_notifier.dart';
 
 import '../support/workspace_harness.dart';
@@ -38,27 +37,20 @@ void main() {
       final card = find.byKey(ValueKey('project-card-${p.id}'));
       expect(card, findsOneWidget);
       final c = n.state.projectCounts(p.id);
-      expect(
-        find.descendant(
-          of: card,
-          matching: find.text(AppStrings.taskCount(c.total)),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: card,
-          matching: find.text(AppStrings.summaryLineDone(c.done)),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: card,
-          matching: find.text(AppStrings.summaryLineOverdue(c.overdue)),
-        ),
-        findsOneWidget,
-      );
+      String cell(String key) => tester
+          .widget<Text>(
+            find.descendant(
+              of: find.descendant(
+                of: card,
+                matching: find.byKey(ValueKey(key)),
+              ),
+              matching: find.byType(Text),
+            ),
+          )
+          .data!;
+      expect(cell('count-active'), '${c.total - c.done}');
+      expect(cell('count-done'), '${c.done}');
+      expect(cell('count-overdue'), '${c.overdue}');
     }
   });
 

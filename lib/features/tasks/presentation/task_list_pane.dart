@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:nexora/app/app_chrome.dart';
+import 'package:nexora/app/side_panels.dart';
 import 'package:nexora/app/theme.dart';
 import 'package:nexora/features/tasks/application/nav_selection.dart';
 import 'package:nexora/features/tasks/application/visible_task_row.dart';
@@ -8,7 +10,6 @@ import 'package:nexora/features/tasks/domain/task_search.dart';
 import 'package:nexora/features/tasks/domain/task_status.dart';
 
 import 'keyboard_actions.dart';
-import 'keycap.dart';
 import 'keymap.dart';
 import 'quick_add_field.dart';
 import 'sort_menu.dart';
@@ -498,7 +499,12 @@ class _Header extends StatelessWidget {
               Wrap(
                 children: [
                   Text(
-                    AppStrings.taskCount(state.resultCount),
+                    state.statusNarrows
+                        ? AppStrings.taskCountOf(
+                            state.shownTasks.length,
+                            state.resultCount,
+                          )
+                        : AppStrings.taskCount(state.resultCount),
                     key: const ValueKey('list-count'),
                     style: style,
                   ),
@@ -523,21 +529,17 @@ class _Header extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(width: 12),
-        FilledButton(
-          key: const ValueKey('new-task'),
-          onPressed: () => openCreateTask(context, notifier),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.add, size: 18),
-              const SizedBox(width: 6),
-              const Text(AppStrings.newTaskAction),
-              const SizedBox(width: 10),
-              Keycap('Ctrl N', onFill: true),
-            ],
+        // While the side panel shows New task and the Trash, the header does
+        // not repeat them.
+        if (!(AppChrome.maybeOf(context)?.sideActionsShown ?? false)) ...[
+          const SizedBox(width: 12),
+          const TasksTrashButton(
+            key: ValueKey('trash-open-tasks'),
+            compact: true,
           ),
-        ),
+          const SizedBox(width: 4),
+          const NewTaskButton(key: ValueKey('new-task')),
+        ],
       ],
     );
   }

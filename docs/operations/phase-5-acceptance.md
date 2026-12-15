@@ -98,16 +98,22 @@ Automated tests pass on the development machine; none of these has been tried by
 
 | # | Check | Pass when | Result |
 |---|---|---|---|
-| P1 | Click the Projects heading | The centre shows each project with total, done and overdue counts; the details pane is hidden | |
+| P1 | Click the Projects heading | The centre is a compact table: Project, Active, Done, Overdue columns lined up; the right panel has New project, Projects Trash and, only if some task is overdue, the affected projects | |
 | P2 | Arrow beside Projects; + ; a project in the sidebar | The arrow folds and unfolds the project list; + creates a project; a sidebar project opens its own list; a card opens the same list | |
 | P3 | Projects with unsaved edits in a task | Save / Discard / Cancel dialog appears before leaving; Cancel keeps the edit | |
 | A1 | Archive a task, look at All and a project | It leaves the list and the counts; the Archived chip shows it; Done tasks stay visible; Show archived appears when it is selected | |
 | A2 | Wide and narrow list | Priority and due date line up on wide rows; the status badge stays at the right; narrow rows keep title and due date readable | |
-| K1-K4 | Ctrl+F from a task row, the Dashboard, a focused sidebar entry (Tab), and a focused status chip (Tab or click) | The search field is focused and the first typed letter lands without a click. **K4 (status chip) did not reproduce in tests and stays open** | |
+| K1-K4 | Ctrl+F with a **physical keyboard** from a task row, the Dashboard, a focused sidebar entry (mouse click and Tab), a focused status chip (click and Tab), and right after clicking blank pane area | The search field is focused and the first typed letter lands without a click; the status filter is unchanged and a draft is kept. Not reproduced with injected scancodes on the demo workspace; a gap with no focused control was fixed (late key handler). **Physical keyboard: NOT RUN** | |
 | S1 | Sign-in dialog | Email and Password are clearly apart; both focus frames visible; Tab, hidden password, Enter and inline error work at 100 % and 150 % scaling | |
-| T1 | Projects overview, Trash button (top right) | The Trash opens with Tasks and Projects tabs; Back to Projects returns | |
+| T1 | Projects overview, Projects Trash (right panel; inline above the table in a narrow window) | The Trash opens on the Projects tab; Back to Projects returns to the overview | |
 | T2 | Open a task with a subtask, Move to Trash, confirm | Both leave the lists; the Trash Tasks tab shows ONE entry; Restore brings both back with the same parent link | |
 | T3 | Move a project to the Trash; look at Projects and Trash | The project and its tasks leave; Restore (Projects tab) brings them back; a task trashed earlier on its own stays in the Trash | |
-| T4 | Delete for good from the Trash | A separate confirmation appears; Cancel keeps the entry; confirming removes it everywhere and it cannot be restored; nothing is emptied automatically | |
+| T4 | Delete for good from the Trash | A separate confirmation appears; Cancel keeps the entry; confirming removes it and it cannot be restored (the text names "all your devices" only when signed in and syncing, never in local-only mode); nothing is emptied automatically | |
 | T5 | Two machines, same account, against a server that HAS the Trash migration | Trash on one shows in the other's Trash after sync; Restore on the other returns it to the first. **Needs the hosted migration, which is not applied: run on a disposable stack only** | |
 | T6 | Signed in to a server WITHOUT the Trash migration | Move to Trash shows an explanatory message and changes nothing | |
+| T7 | Task list, nothing selected: right panel | New task and Tasks Trash show; selecting a task brings the editor back; the status badge stays at the right edge of each row | |
+| T8 | A project's list: Tasks Trash | Opens on the Tasks tab filtered to that project with a visible All projects switch; Back returns to the same project and filter | |
+| T9 | Dashboard: small Trash button, top right | Opens the Tasks tab for all projects; Back returns to the Dashboard | |
+| T10 | Narrow window (about 800 px) | New task, Trash, New project and Projects Trash are still reachable (header or above the table) | |
+| C1 | A status chip (e.g. Done) in a project | The header reads "N of M tasks" with done and overdue counted from the shown tasks, never mixed with the whole project | |
+| N1 | New subtask (task menu, Ctrl+Shift+N, with and without a selected task) | "Project: name", then a separate "Parent task" label and one-line searchable picker (at most 6 rows, scrolls inside, same width as the field), then Title. Parent preselected: Title focused; after choosing a parent: Title focused. Plain New task has no Parent task. **Implemented from the written brief: the approved visual attachment was not available to the implementer, compare it by eye** | |

@@ -125,13 +125,16 @@ void main() {
     expect(field.controller.text, 'Plan weekend groceries');
   });
 
-  testWidgets('details pane shows a prompt when nothing is selected', (
-    tester,
-  ) async {
-    await _pumpApp(tester);
+  testWidgets(
+    'with nothing selected the right panel offers New task and Trash',
+    (tester) async {
+      await _pumpApp(tester);
 
-    expect(_text(AppStrings.selectTaskPrompt), findsOneWidget);
-  });
+      expect(find.byKey(const ValueKey('new-task')), findsOneWidget);
+      expect(find.byKey(const ValueKey('trash-open-tasks')), findsOneWidget);
+      expect(_text(AppStrings.selectTaskPrompt), findsNothing);
+    },
+  );
 
   testWidgets('below 1100 px the details pane is not shown', (tester) async {
     await _pumpApp(tester, width: 800);

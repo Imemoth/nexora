@@ -237,14 +237,30 @@ final class WorkspaceState {
     return scopedTasks.where((task) => statusShown(task.status, status)).length;
   }
 
-  /// Scoped tasks that are done.
-  int get doneCount =>
-      scopedTasks.where((task) => task.status == TaskStatus.done).length;
+  /// The tasks the list shows: the current selection, the search and the status
+  /// filter (archived tasks only under the Archived filter). The header counts
+  /// all come from this one set, so "1 task" never sits next to numbers that
+  /// belong to the whole project.
+  List<Task> get shownTasks => [
+    for (final task in tasks.values)
+      if (statusShown(task.status, statusFilter) &&
+          matchesFilter(task, selection, searchQuery, today))
+        task,
+  ];
 
-  /// Scoped tasks that are overdue (open and due before today).
-  int get overdueCount => scopedTasks
+  /// Shown tasks that are done.
+  int get doneCount =>
+      shownTasks.where((task) => task.status == TaskStatus.done).length;
+
+  /// Shown tasks that are overdue (open and due before today).
+  int get overdueCount => shownTasks
       .where((task) => matchesSmartView(task, SmartView.overdue, today))
       .length;
+
+  /// True when a status chip narrows the list below [resultCount] (a chip other
+  /// than All and Archived).
+  bool get statusNarrows =>
+      statusFilter != null && statusFilter != TaskStatus.archived;
 
   WorkspaceState copyWith({
     CalendarDate? today,

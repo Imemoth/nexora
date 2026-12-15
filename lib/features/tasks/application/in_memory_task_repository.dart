@@ -194,6 +194,7 @@ final class InMemoryTaskRepository
           1,
         ).add(Duration(minutes: _trash.indexOf(b))),
         taskCount: b.tasks.length,
+        projectId: b.kind == TrashKind.task ? b.tasks.first.projectId : null,
         projectName: b.kind == TrashKind.task
             ? _projects
                   .where((p) => p.id == b.tasks.first.projectId)

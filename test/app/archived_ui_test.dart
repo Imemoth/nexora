@@ -38,6 +38,8 @@ void main() {
       tester.widget<Text>(find.byKey(const ValueKey('list-count'))).data,
       AppStrings.taskCount(1),
     );
+    // The summary counts the same set: the archived task is not done.
+    expect(find.text(AppStrings.summaryLineDone(0)), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('filter-all')));
     await tester.pumpAndSettle();
@@ -53,5 +55,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('row-work-archive')), findsOneWidget);
     expect(find.byKey(const ValueKey('reveal-show-archived')), findsNothing);
+  });
+
+  testWidgets('a status chip labels the count as a part of the whole view', (
+    tester,
+  ) async {
+    final n = await _pump(tester);
+    final total = n.state.resultCount;
+    await tester.tap(find.byKey(const ValueKey('filter-done')));
+    await tester.pumpAndSettle();
+    final shown = n.state.shownTasks.length;
+    expect(shown, lessThan(total));
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('list-count'))).data,
+      AppStrings.taskCountOf(shown, total),
+    );
+    // Done and overdue come from the same shown set, never the whole view.
+    expect(find.text(AppStrings.summaryLineDone(shown)), findsOneWidget);
+    expect(find.text(AppStrings.summaryLineOverdue(0)), findsOneWidget);
   });
 }

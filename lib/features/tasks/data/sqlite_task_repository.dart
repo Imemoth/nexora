@@ -448,6 +448,7 @@ final class SqliteTaskRepository
             batchId: t['trash_batch_id'] as String,
             trashedAt: DateTime.parse(t['trashed_at'] as String),
             taskCount: _batchTaskCount(t['trash_batch_id'] as String),
+            projectId: t['project_id'] as String,
             projectName: project.isEmpty
                 ? null
                 : project.single['name'] as String,
