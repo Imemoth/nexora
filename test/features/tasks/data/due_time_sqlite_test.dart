@@ -203,6 +203,10 @@ void main() {
       // Rebuild what a version 5 file looked like: no column, the side table.
       final raw = sqlite3.open(path);
       raw.execute('ALTER TABLE tasks DROP COLUMN due_time');
+      for (final t in ['tasks', 'projects']) {
+        raw.execute('ALTER TABLE $t DROP COLUMN trashed_at');
+        raw.execute('ALTER TABLE $t DROP COLUMN trash_batch_id');
+      }
       raw.execute(
         "CREATE TABLE task_due_times (task_id TEXT NOT NULL PRIMARY KEY, due_time TEXT NOT NULL CHECK (due_time GLOB '[0-2][0-9]:[0-5][0-9]'))",
       );
@@ -218,7 +222,7 @@ void main() {
     test('a version 5 file keeps its times, moves them into the column and drops the side table', () async {
       final db = LocalDatabase.open(await versionFiveFile(withStray: false));
       addTearDown(db.close);
-      expect(db.schemaVersion, 6);
+      expect(db.schemaVersion, 7);
       final tasks = {for (final t in await _repo(db).loadTasks()) t.id: t};
       expect(tasks['dated']!.dueTime, const DueTime(17, 30));
       expect(tasks['dated']!.dueDate, _date);
@@ -239,7 +243,7 @@ void main() {
     });
 
     test(
-      'a version 4 file (date-only tasks) opens at 6 with every task unchanged',
+      'a version 4 file (date-only tasks) opens at 7 with every task unchanged',
       () async {
         final path = _path();
         var db = await _withProject(path);
@@ -249,11 +253,15 @@ void main() {
         db.close();
         final raw = sqlite3.open(path);
         raw.execute('ALTER TABLE tasks DROP COLUMN due_time');
+      for (final t in ['tasks', 'projects']) {
+        raw.execute('ALTER TABLE $t DROP COLUMN trashed_at');
+        raw.execute('ALTER TABLE $t DROP COLUMN trash_batch_id');
+      }
         raw.userVersion = 4;
         raw.close();
         db = LocalDatabase.open(path);
         addTearDown(db.close);
-        expect(db.schemaVersion, 6);
+        expect(db.schemaVersion, 7);
         final task = (await _repo(db).loadTasks()).single;
         expect((task.title, task.dueDate, task.dueTime), ('Old', _date, null));
       },

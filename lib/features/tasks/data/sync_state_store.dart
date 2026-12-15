@@ -113,6 +113,9 @@ final class SyncStateStore {
   /// Whether the server stores and synchronizes a due time (ADR 0004).
   bool get serverSupportsDueTime => serverFeatures.contains('due_time');
 
+  /// Whether the server supports the recoverable Trash (ADR 0005).
+  bool get serverSupportsTrash => serverFeatures.contains('trash');
+
   DateTime? get lastSyncedAt {
     final value = _meta('last_synced_at');
     return value == null ? null : DateTime.parse(value);

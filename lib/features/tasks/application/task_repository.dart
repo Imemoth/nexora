@@ -1,5 +1,6 @@
 import 'package:nexora/features/tasks/domain/project.dart';
 import 'package:nexora/features/tasks/domain/task.dart';
+import 'package:nexora/features/tasks/domain/trash_entry.dart';
 
 /// Async storage contract for projects and tasks.
 ///
@@ -32,4 +33,30 @@ abstract interface class TreeDeleter {
 /// offers "New project" only when its repository has it.
 abstract interface class ProjectStore {
   Future<void> saveProject(Project project);
+}
+
+/// Optional capability: the recoverable Trash (ADR 0005). A trashed item is not
+/// deleted: it keeps its id, parent and status and can be restored. Deleting for
+/// good is [TreeDeleter] and is offered only for entries of the Trash.
+abstract interface class TrashStore {
+  /// Whether moving a synchronized item to the Trash is possible now. False while
+  /// signed in to a server that does not support the Trash (the move would exist
+  /// on this device only).
+  bool get trashAvailable;
+
+  /// Moves [id] and every live descendant to the Trash as one action. Returns
+  /// the number of tasks moved. Throws `RepositoryException` (changing nothing)
+  /// when it cannot.
+  Future<int> trashTaskTree(String id);
+
+  /// Moves the project and all its live tasks to the Trash as one action.
+  Future<int> trashProjectTree(String id);
+
+  /// The entries of the Trash, newest first.
+  Future<List<TrashEntry>> loadTrash();
+
+  /// Restores the whole action the entry was trashed in, with the same ids.
+  /// Throws `RepositoryException` when its project or parent is still in the
+  /// Trash (restore that first).
+  Future<void> restoreTrashEntry(TrashKind kind, String id);
 }

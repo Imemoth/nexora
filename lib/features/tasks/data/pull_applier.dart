@@ -267,7 +267,12 @@ final class PullApplier {
     if (held.contains('due_date') || held.contains('due_time')) {
       held.addAll(const ['due_date', 'due_time']);
     }
-    for (final field in [...fields, 'deleted_at']) {
+    for (final field in [
+      ...fields,
+      'deleted_at',
+      'trashed_at',
+      'trash_batch_id',
+    ]) {
       if (held.contains(field)) {
         preserved = true;
         continue;
@@ -298,7 +303,7 @@ final class PullApplier {
     if (item.type == 'project') {
       _raw.execute(
         'INSERT INTO projects (id, owner_id, name, sort_order, version, sync_scope, '
-        "deleted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'synced', ?, ?, ?)",
+        "deleted_at, trashed_at, trash_batch_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'synced', ?, ?, ?, ?, ?)",
         [
           item.id,
           owner,
@@ -306,6 +311,8 @@ final class PullApplier {
           _columnValue('sort_order', row),
           row['version'],
           _columnValue('deleted_at', row),
+          _columnValue('trashed_at', row),
+          _columnValue('trash_batch_id', row),
           _timestamp(row['created_at']) ?? now,
           _timestamp(row['updated_at']) ?? now,
         ],
@@ -314,8 +321,8 @@ final class PullApplier {
     }
     _raw.execute(
       'INSERT INTO tasks (id, project_id, owner_id, parent_id, title, notes, status, priority, '
-      'due_date, due_time, completed_at, sort_order, version, sync_scope, deleted_at, created_at, updated_at) '
-      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?)",
+      'due_date, due_time, completed_at, sort_order, version, sync_scope, deleted_at, trashed_at, trash_batch_id, created_at, updated_at) '
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?, ?, ?)",
       [
         item.id,
         row['project_id'],
@@ -332,6 +339,8 @@ final class PullApplier {
         _columnValue('sort_order', row),
         row['version'],
         _columnValue('deleted_at', row),
+        _columnValue('trashed_at', row),
+        _columnValue('trash_batch_id', row),
         _timestamp(row['created_at']) ?? now,
         _timestamp(row['updated_at']) ?? now,
       ],
@@ -360,6 +369,8 @@ final class PullApplier {
       final opType = op['op_type'] as String;
       if (opType == 'delete') {
         fields.add('deleted_at');
+      } else if (opType == 'trash' || opType == 'restore') {
+        fields.addAll(const ['trashed_at', 'trash_batch_id']);
       } else if (opType == 'create') {
         fields.addAll(
           type == 'project' ? projectUpdatableFields : taskUpdatableFields,
