@@ -253,10 +253,10 @@ void main() {
         db.close();
         final raw = sqlite3.open(path);
         raw.execute('ALTER TABLE tasks DROP COLUMN due_time');
-      for (final t in ['tasks', 'projects']) {
-        raw.execute('ALTER TABLE $t DROP COLUMN trashed_at');
-        raw.execute('ALTER TABLE $t DROP COLUMN trash_batch_id');
-      }
+        for (final t in ['tasks', 'projects']) {
+          raw.execute('ALTER TABLE $t DROP COLUMN trashed_at');
+          raw.execute('ALTER TABLE $t DROP COLUMN trash_batch_id');
+        }
         raw.userVersion = 4;
         raw.close();
         db = LocalDatabase.open(path);

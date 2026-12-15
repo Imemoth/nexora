@@ -7,25 +7,48 @@ import 'package:nexora/features/tasks/presentation/tasks_scope.dart';
 import 'package:nexora/features/tasks/presentation/theme/nexora_colors.dart';
 
 import 'project_tile.dart';
+import 'trash_pane.dart';
 
 /// The Projects overview: every existing project with its task counts. A
 /// navigation parent only. Choosing a project opens its own task list, the same
 /// as the sidebar entry. It reads existing state and writes nothing.
-class ProjectsPane extends StatelessWidget {
+class ProjectsPane extends StatefulWidget {
   const ProjectsPane({super.key});
 
   @override
+  State<ProjectsPane> createState() => _ProjectsPaneState();
+}
+
+class _ProjectsPaneState extends State<ProjectsPane> {
+  bool _showTrash = false;
+
+  @override
   Widget build(BuildContext context) {
+    if (_showTrash) {
+      return TrashPane(onBack: () => setState(() => _showTrash = false));
+    }
     final notifier = TasksScope.of(context);
     final state = notifier.state;
     final c = NexoraColors.of(context);
     return ListView(
       key: const ValueKey('projects-pane'),
       children: [
-        Text(
-          AppStrings.projectsHeader,
-          key: const ValueKey('projects-title'),
-          style: NexoraText.titlePage.copyWith(color: c.text1),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                AppStrings.projectsHeader,
+                key: const ValueKey('projects-title'),
+                style: NexoraText.titlePage.copyWith(color: c.text1),
+              ),
+            ),
+            TextButton.icon(
+              key: const ValueKey('open-trash'),
+              onPressed: () => setState(() => _showTrash = true),
+              icon: const Icon(Icons.delete_outline, size: 18),
+              label: const Text(AppStrings.trashOpen),
+            ),
+          ],
         ),
         const SizedBox(height: 2),
         Text(

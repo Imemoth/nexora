@@ -300,10 +300,7 @@ final class OutboxStore {
         }
       }
     }
-    return jsonEncode({
-      'batch_id': ?batchId,
-      'tree': entries,
-    });
+    return jsonEncode({'batch_id': ?batchId, 'tree': entries});
   }
 
   int _insertOp(

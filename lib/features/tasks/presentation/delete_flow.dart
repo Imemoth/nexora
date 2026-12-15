@@ -8,13 +8,15 @@ import 'tasks_notifier.dart';
 import 'tasks_scope.dart';
 import 'theme/nexora_colors.dart';
 
-/// Asks the user to confirm a delete. Cancel has the initial focus; the
-/// destructive button is outlined in the overdue colour. Returns true only for
-/// an explicit Delete (Cancel, Esc and a tap outside return false).
+/// Asks the user to confirm moving something to the Trash, or (with a different
+/// [confirmLabel]) deleting it for good. Cancel has the initial focus; the
+/// action button is outlined in the overdue colour. Returns true only for an
+/// explicit confirm (Cancel, Esc and a tap outside return false).
 Future<bool> confirmDelete(
   BuildContext context, {
   required String title,
   required String body,
+  String confirmLabel = AppStrings.moveToTrashAction,
 }) async {
   final c = NexoraColors.of(context);
   final confirmed = await showDialog<bool>(
@@ -37,7 +39,7 @@ Future<bool> confirmDelete(
             side: BorderSide(color: c.statusOverdue),
           ),
           onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text(AppStrings.deleteAction),
+          child: Text(confirmLabel),
         ),
       ],
     ),
@@ -57,13 +59,16 @@ void _cancelReminders(BuildContext context, List<String> taskIds) {
   }
 }
 
-/// Confirms, then deletes the task and its subtasks. A failure is shown in a
+/// Confirms, then moves the task and its subtasks to the Trash. A failure is shown in a
 /// snackbar and leaves everything as it was.
 Future<void> deleteTaskWithConfirmation(
   BuildContext context,
   TasksNotifier notifier,
   String taskId,
 ) async {
+  if (!_trashAvailable(context, notifier)) {
+    return;
+  }
   final subtasks = notifier.subtaskCountOf(taskId);
   final confirmed = await confirmDelete(
     context,
@@ -73,7 +78,7 @@ Future<void> deleteTaskWithConfirmation(
   if (!confirmed || !context.mounted) {
     return;
   }
-  final result = await notifier.deleteTask(taskId);
+  final result = await notifier.trashTask(taskId);
   if (!context.mounted) {
     return;
   }
@@ -83,12 +88,15 @@ Future<void> deleteTaskWithConfirmation(
   _report(context, result, AppStrings.taskDeleted);
 }
 
-/// Confirms, then deletes the project and all its tasks.
+/// Confirms, then moves the project and all its tasks to the Trash.
 Future<void> deleteProjectWithConfirmation(
   BuildContext context,
   TasksNotifier notifier,
   String projectId,
 ) async {
+  if (!_trashAvailable(context, notifier)) {
+    return;
+  }
   final tasks = notifier.taskCountInProject(projectId);
   final confirmed = await confirmDelete(
     context,
@@ -98,7 +106,7 @@ Future<void> deleteProjectWithConfirmation(
   if (!confirmed || !context.mounted) {
     return;
   }
-  final result = await notifier.deleteProject(projectId);
+  final result = await notifier.trashProject(projectId);
   if (!context.mounted) {
     return;
   }
@@ -106,6 +114,18 @@ Future<void> deleteProjectWithConfirmation(
     _cancelReminders(context, value);
   }
   _report(context, result, AppStrings.projectDeleted);
+}
+
+/// While signed in to a server without the Trash, nothing is moved (it would
+/// exist on this device only): say so instead of opening the dialog.
+bool _trashAvailable(BuildContext context, TasksNotifier notifier) {
+  if (notifier.trashAvailable) {
+    return true;
+  }
+  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+    const SnackBar(content: Text(AppStrings.errorTrashUnavailable)),
+  );
+  return false;
 }
 
 void _report(
@@ -121,7 +141,7 @@ void _report(
       ?.showSnackBar(SnackBar(content: Text(message)));
 }
 
-/// "Delete task": a text button in the overdue colour at the end of the details
+/// "Move to Trash": a text button in the overdue colour at the end of the details
 /// pane. There is no keyboard shortcut for delete.
 class DeleteTaskButton extends StatelessWidget {
   const DeleteTaskButton({super.key, required this.taskId});
