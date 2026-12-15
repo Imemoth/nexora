@@ -11,6 +11,17 @@ import 'package:nexora/features/tasks/domain/task_status.dart';
 abstract final class AppStrings {
   static const appName = 'Nexora';
   static const projectsHeader = 'Projects';
+  static String projectCount(int n) => n == 1 ? '1 project' : '$n projects';
+  static const projectsOverviewEmpty = 'No projects yet';
+  static const collapseProjects = 'Collapse projects';
+  static const expandProjects = 'Expand projects';
+  static String openProjectLabel(
+    String name,
+    int total,
+    int done,
+    int overdue,
+  ) =>
+      '$name, ${taskCount(total)}, ${summaryLineDone(done)}, ${summaryLineOverdue(overdue)}';
   static const selectTaskPrompt = 'Select a task';
   static const noTasksHere = 'No tasks here yet';
   static const emptyProject = 'No tasks in this project yet';

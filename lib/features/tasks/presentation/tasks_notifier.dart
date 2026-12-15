@@ -39,6 +39,8 @@ final class TasksNotifier extends ChangeNotifier {
 
   void selectDashboard() => _workspace.requestSelectDashboard();
 
+  void selectProjects() => _workspace.requestSelectProjects();
+
   Future<Result<Project, WorkspaceError>> createProject(String name) =>
       _workspace.createProject(name);
 

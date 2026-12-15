@@ -627,9 +627,9 @@ class _ProjectRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final project = state.projects[index];
-    final tasks = state.tasks.values.where((t) => t.projectId == project.id);
-    final total = tasks.length;
-    final done = tasks.where((t) => t.status == TaskStatus.done).length;
+    final counts = state.projectCounts(project.id);
+    final total = counts.total;
+    final done = counts.done;
     final fraction = total == 0 ? 0.0 : done / total;
     return FocusRing(
       radius: 10,

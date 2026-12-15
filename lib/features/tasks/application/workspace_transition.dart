@@ -17,6 +17,11 @@ final class TransitionSelectDashboard extends WorkspaceTransition {
   const TransitionSelectDashboard();
 }
 
+/// Leaves the task list for the Projects overview.
+final class TransitionSelectProjects extends WorkspaceTransition {
+  const TransitionSelectProjects();
+}
+
 final class TransitionSelectProject extends WorkspaceTransition {
   const TransitionSelectProject(this.projectId);
 

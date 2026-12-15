@@ -547,6 +547,7 @@ class _Header extends StatelessWidget {
       SmartViewSelection(:final view) => AppStrings.smartViewLabel(view),
       ProjectSelection(:final projectId) => _projectName(state, projectId),
       DashboardSelection() => AppStrings.dashboardTitle,
+      ProjectsSelection() => AppStrings.projectsHeader,
     };
   }
 

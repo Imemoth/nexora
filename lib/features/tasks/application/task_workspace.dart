@@ -260,6 +260,10 @@ final class TaskWorkspace {
     _request(TransitionSelectProject(projectId));
   }
 
+  void requestSelectProjects() {
+    _request(const TransitionSelectProjects());
+  }
+
   void requestSelectDashboard() {
     _request(const TransitionSelectDashboard());
   }
@@ -712,7 +716,7 @@ final class TaskWorkspace {
         ProjectSelection(projectId),
         _state.searchQuery,
       ),
-      TransitionSelectDashboard() => true,
+      TransitionSelectDashboard() || TransitionSelectProjects() => true,
       TransitionSearch(:final query) => _wouldHide(
         draft.taskId,
         _state.selection,
@@ -745,6 +749,8 @@ final class TaskWorkspace {
         _publish(_withFilter(selection: ProjectSelection(projectId)));
       case TransitionSelectDashboard():
         _publish(_withFilter(selection: const DashboardSelection()));
+      case TransitionSelectProjects():
+        _publish(_withFilter(selection: const ProjectsSelection()));
       case TransitionSelectTask(:final taskId):
         _publish(_selectingTask(taskId));
       case TransitionSearch(:final query):
@@ -974,7 +980,7 @@ final class TaskWorkspace {
   /// * A parent that gains its first child later (a pulled or a new subtask) has
   ///   not been defaulted yet, so it opens to show it.
   WorkspaceState _withDefaultExpansion(WorkspaceState next) {
-    if (next.selection is DashboardSelection) {
+    if (next.selection.isOverview) {
       return next;
     }
     final fresh = <String>{

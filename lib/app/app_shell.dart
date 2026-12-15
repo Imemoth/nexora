@@ -22,6 +22,7 @@ import 'conflict_panel.dart';
 import 'dashboard_pane.dart';
 import 'details_overlay.dart';
 import 'panel_resize.dart';
+import 'projects_pane.dart';
 import 'sidebar_nav.dart';
 import 'sync_alert_bar.dart';
 import 'sync_panel.dart';
@@ -160,7 +161,7 @@ class _AppShellState extends State<AppShell> {
     final notifier = TasksScope.of(context);
     final state = notifier.state;
     final c = NexoraColors.of(context);
-    final dashboard = state.selection is DashboardSelection;
+    final dashboard = state.selection.isOverview;
 
     return UnsavedChangesHost(
       onExitApp: widget.onExitApp,
@@ -182,6 +183,12 @@ class _AppShellState extends State<AppShell> {
             final Widget centreBody;
             if (emptyAccount) {
               centreBody = EmptyAccountNotice(importPanel: widget.importPanel);
+            } else if (state.selection is ProjectsSelection) {
+              // No search field here either: Ctrl+F opens the All view.
+              centreBody = CallbackShortcuts(
+                bindings: _searchShortcut(notifier, context),
+                child: const Focus(autofocus: true, child: ProjectsPane()),
+              );
             } else if (dashboard) {
               // Ctrl+F works here too: it opens the All view and focuses search.
               centreBody = CallbackShortcuts(

@@ -45,6 +45,19 @@ enum HiddenReason {
   archivedHidden,
 }
 
+/// Task counts of one project, for the Projects overview.
+final class ProjectCounts {
+  const ProjectCounts({
+    required this.total,
+    required this.done,
+    required this.overdue,
+  });
+
+  final int total;
+  final int done;
+  final int overdue;
+}
+
 /// Immutable snapshot of everything the presentation shows.
 final class WorkspaceState {
   const WorkspaceState({
@@ -171,6 +184,28 @@ final class WorkspaceState {
               inSelection(task, selection, today),
         )
         .length;
+  }
+
+  /// Counts for one project in the Projects overview: tasks that are not
+  /// archived, how many of those are done, and how many are overdue (open and
+  /// due before today). The same definitions as the list header.
+  ProjectCounts projectCounts(String projectId) {
+    var total = 0;
+    var done = 0;
+    var overdue = 0;
+    for (final task in tasks.values) {
+      if (task.projectId != projectId || task.status == TaskStatus.archived) {
+        continue;
+      }
+      total++;
+      if (task.status == TaskStatus.done) {
+        done++;
+      }
+      if (matchesSmartView(task, SmartView.overdue, today)) {
+        overdue++;
+      }
+    }
+    return ProjectCounts(total: total, done: done, overdue: overdue);
   }
 
   /// Number of tasks in the current selection that match the search query,

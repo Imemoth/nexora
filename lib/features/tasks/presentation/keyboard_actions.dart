@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:nexora/features/tasks/application/nav_selection.dart';
 import 'package:nexora/features/tasks/application/visible_task_row.dart';
 import 'package:nexora/features/tasks/domain/smart_view.dart';
 import 'package:nexora/features/tasks/domain/task_status.dart';
@@ -147,17 +146,17 @@ final class TaskCommands {
     }
   }
 
-  /// Focuses the search field. The Dashboard has none, so Ctrl+F leaves it for
+  /// Focuses the search field. The overviews (Dashboard, Projects) have none, so Ctrl+F leaves them for
   /// the All view (through the unsaved-change gate like any navigation) and
   /// focuses search once that list is built. If the gate opens instead, focus
   /// stays with the decision.
   void _focusSearch() {
-    if (notifier.state.selection is! DashboardSelection) {
+    if (!notifier.state.selection.isOverview) {
       focus.search.requestFocus();
       return;
     }
     notifier.selectView(SmartView.all);
-    if (notifier.state.selection is DashboardSelection) {
+    if (notifier.state.selection.isOverview) {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback(

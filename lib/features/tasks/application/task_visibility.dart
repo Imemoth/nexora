@@ -15,7 +15,7 @@ bool inSelection(Task task, NavSelection selection, CalendarDate today) {
     SmartViewSelection(:final view) => matchesSmartView(task, view, today),
     ProjectSelection(:final projectId) => task.projectId == projectId,
     // The dashboard lists no tasks of its own.
-    DashboardSelection() => false,
+    DashboardSelection() || ProjectsSelection() => false,
   };
 }
 
