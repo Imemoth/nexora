@@ -141,6 +141,20 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  /// Ctrl+F for the areas that have no keymap scope of their own (sidebar,
+  /// Dashboard). It runs the same command as the list and details panes.
+  Map<ShortcutActivator, VoidCallback> _searchShortcut(
+    TasksNotifier notifier,
+    BuildContext context,
+  ) => {
+    const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
+        TaskCommands(
+          notifier: notifier,
+          focus: TaskKeyboardFocus.of(notifier),
+          inEditor: false,
+        ).run(TaskCommand.focusSearch, context),
+  };
+
   @override
   Widget build(BuildContext context) {
     final notifier = TasksScope.of(context);
@@ -171,16 +185,7 @@ class _AppShellState extends State<AppShell> {
             } else if (dashboard) {
               // Ctrl+F works here too: it opens the All view and focuses search.
               centreBody = CallbackShortcuts(
-                bindings: {
-                  const SingleActivator(
-                    LogicalKeyboardKey.keyF,
-                    control: true,
-                  ): () => TaskCommands(
-                    notifier: notifier,
-                    focus: TaskKeyboardFocus.of(notifier),
-                    inEditor: false,
-                  ).run(TaskCommand.focusSearch, context),
-                },
+                bindings: _searchShortcut(notifier, context),
                 child: Focus(
                   autofocus: true,
                   child: DashboardPane(
@@ -228,11 +233,16 @@ class _AppShellState extends State<AppShell> {
                 SizedBox(
                   key: const ValueKey('sidebar'),
                   width: widths.sidebar,
-                  child: SidebarNav(
-                    syncPanel: widget.syncPanel,
-                    accountPanel: widget.accountPanel,
-                    importPanel: widget.importPanel,
-                    conflictPanel: widget.conflictPanel,
+                  // The sidebar sits outside both keymap scopes, so Ctrl+F is
+                  // bound here too: focus on a nav entry must still reach search.
+                  child: CallbackShortcuts(
+                    bindings: _searchShortcut(notifier, context),
+                    child: SidebarNav(
+                      syncPanel: widget.syncPanel,
+                      accountPanel: widget.accountPanel,
+                      importPanel: widget.importPanel,
+                      conflictPanel: widget.conflictPanel,
+                    ),
                   ),
                 ),
                 centre,

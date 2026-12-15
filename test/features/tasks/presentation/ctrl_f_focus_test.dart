@@ -118,4 +118,65 @@ void main() {
     await _ctrlF(tester);
     await _expectTypingWorks(tester);
   });
+
+  // Real keyboard focus (what Tab gives on a physical keyboard), then the
+  // first typed character arrives through the text-input channel with no click.
+  Future<void> expectFirstCharacterLands(WidgetTester tester) async {
+    expect(_searchFocused(tester), isTrue, reason: 'search has focus');
+    tester.testTextInput.enterText('z');
+    await tester.pumpAndSettle();
+    expect(tester.widget<EditableText>(_search).controller.text, 'z');
+  }
+
+  // Tabs like a physical keyboard until focus rests inside the keyed widget.
+  Future<void> _tabTo(WidgetTester tester, String key) async {
+    final target = find.byKey(ValueKey(key));
+    for (var i = 0; i < 80; i++) {
+      final focused = FocusManager.instance.primaryFocus?.context;
+      if (focused != null &&
+          find
+              .descendant(of: target, matching: find.byWidget(focused.widget))
+              .evaluate()
+              .isNotEmpty) {
+        return;
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    fail('focus never reached $key');
+  }
+
+  testWidgets('with keyboard focus on a sidebar entry', (tester) async {
+    await _pump(tester);
+    await _tabTo(tester, 'nav-today');
+    await _ctrlF(tester);
+    await expectFirstCharacterLands(tester);
+  });
+
+  testWidgets('with keyboard focus on a status filter chip', (tester) async {
+    await _pump(tester);
+    await _tabTo(tester, 'filter-open');
+    await _ctrlF(tester);
+    await expectFirstCharacterLands(tester);
+  });
+
+  testWidgets('with keyboard focus on a task row', (tester) async {
+    final notifier = await _pump(tester);
+    notifier.selectTask('a');
+    await tester.pumpAndSettle();
+    await _ctrlF(tester);
+    await expectFirstCharacterLands(tester);
+  });
+
+  testWidgets('Dashboard: first character lands, filter and draft untouched', (
+    tester,
+  ) async {
+    final notifier = await _pump(tester);
+    notifier.filterStatus(null);
+    notifier.selectDashboard();
+    await tester.pumpAndSettle();
+    await _ctrlF(tester);
+    await expectFirstCharacterLands(tester);
+    expect(notifier.state.draft, isNull);
+  });
 }
