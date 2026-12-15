@@ -129,7 +129,7 @@ void main() {
   }
 
   // Tabs like a physical keyboard until focus rests inside the keyed widget.
-  Future<void> _tabTo(WidgetTester tester, String key) async {
+  Future<void> tabTo(WidgetTester tester, String key) async {
     final target = find.byKey(ValueKey(key));
     for (var i = 0; i < 80; i++) {
       final focused = FocusManager.instance.primaryFocus?.context;
@@ -148,14 +148,14 @@ void main() {
 
   testWidgets('with keyboard focus on a sidebar entry', (tester) async {
     await _pump(tester);
-    await _tabTo(tester, 'nav-today');
+    await tabTo(tester, 'nav-today');
     await _ctrlF(tester);
     await expectFirstCharacterLands(tester);
   });
 
   testWidgets('with keyboard focus on a status filter chip', (tester) async {
     await _pump(tester);
-    await _tabTo(tester, 'filter-open');
+    await tabTo(tester, 'filter-open');
     await _ctrlF(tester);
     await expectFirstCharacterLands(tester);
   });
