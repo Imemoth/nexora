@@ -52,6 +52,11 @@ class TaskRow extends StatelessWidget {
   static const double _padding = 10;
   static const double _chevronBox = 30;
 
+  /// Width of the text area from which priority and due date get columns.
+  static const double _wideMetaWidth = 460;
+  static const double _priorityColumn = 72;
+  static const double _dueColumn = 120;
+
   @override
   Widget build(BuildContext context) {
     final c = NexoraColors.of(context);
@@ -151,15 +156,42 @@ class TaskRow extends StatelessWidget {
                 Expanded(
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final meta = Wrap(
+                      // Wide: priority and due date sit in fixed columns, so
+                      // they line up from row to row. Narrow: everything wraps
+                      // after the title, which stays readable.
+                      final wide = constraints.maxWidth >= _wideMetaWidth;
+                      final leadWidth = wide
+                          ? constraints.maxWidth - _priorityColumn - _dueColumn
+                          : constraints.maxWidth;
+                      final priorityText = hasPriority
+                          ? Text(
+                              AppStrings.priorityLabel(task.priority),
+                              key: ValueKey('priority-${task.id}'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: labelStyle,
+                            )
+                          : null;
+                      final dueWidget = dueText == null
+                          ? null
+                          : Text(
+                              dueText,
+                              key: ValueKey('due-${task.id}'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: labelStyle.copyWith(
+                                color: overdue
+                                    ? c.statusOverdue
+                                    : (dueToday ? c.accentCyan : c.text2),
+                              ),
+                            );
+                      final lead = Wrap(
                         spacing: 12,
                         runSpacing: 2,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: constraints.maxWidth,
-                            ),
+                            constraints: BoxConstraints(maxWidth: leadWidth),
                             child: Text(
                               task.title,
                               maxLines: 1,
@@ -213,35 +245,45 @@ class TaskRow extends StatelessWidget {
                               total: completion.total,
                               style: labelStyle,
                             ),
-                          if (hasPriority)
-                            Text(
-                              AppStrings.priorityLabel(task.priority),
-                              style: labelStyle,
-                            ),
-                          if (dueText != null)
-                            Text(
-                              dueText,
-                              style: labelStyle.copyWith(
-                                color: overdue
-                                    ? c.statusOverdue
-                                    : (dueToday ? c.accentCyan : c.text2),
-                              ),
-                            ),
+                          if (!wide) ?priorityText,
+                          if (!wide) ?dueWidget,
                         ],
                       );
                       final excerpt = notesMatch;
-                      if (excerpt == null) {
-                        return meta;
+                      final left = excerpt == null
+                          ? lead
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                lead,
+                                const SizedBox(height: 2),
+                                _NotesMatchLine(
+                                  key: ValueKey('notes-match-${task.id}'),
+                                  excerpt: excerpt,
+                                ),
+                              ],
+                            );
+                      if (!wide) {
+                        return left;
                       }
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          meta,
-                          const SizedBox(height: 2),
-                          _NotesMatchLine(
-                            key: ValueKey('notes-match-${task.id}'),
-                            excerpt: excerpt,
+                          Expanded(child: left),
+                          SizedBox(
+                            width: _priorityColumn,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: priorityText,
+                            ),
+                          ),
+                          SizedBox(
+                            width: _dueColumn,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: dueWidget,
+                            ),
                           ),
                         ],
                       );
