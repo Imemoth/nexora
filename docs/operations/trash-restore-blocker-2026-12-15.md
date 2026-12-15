@@ -26,3 +26,15 @@ It needs a **new hosted migration** of the sync core and an amendment of the syn
 1. Approve the server-side design above (`trashed_at`, `trash_batch_id`, `trash_tree`/`restore_tree`) as a new sync slice, with an ADR amendment that keeps D-T for Purge.
 2. Say how the REST API (`claude/nexora-rest-api-v1-3cfc45`) treats DELETE and restore; that branch is not touched here.
 3. Approve a hosted migration only after the local and disposable-database tests pass.
+
+## Update 2026-12-15 (later): server side built, client side NOT built
+
+**Server:** the blocker's design is implemented as a local migration (`supabase/migrations/20261215100000_nexora_trash.sql`, ADR 0005) and verified on a disposable database. It is not applied to the hosted project.
+
+**Client: not implemented yet, so the app still has no Trash and no Restore button** (nothing seemingly-working was added). What it needs, found by reading the code:
+1. Local schema 7: `trashed_at`/`trash_batch_id` on `projects` and `tasks`; **rebuild `sync_outbox`** to widen `op_type` to include `trash` and `restore` (SQLite cannot alter a CHECK) and recreate its indexes and six triggers (`schema_v2.dart`).
+2. `OutboxStore`: `recordTrashTree`/`recordRestore` patterned on `recordDeleteTree`; the claim step builds the base-version manifest for `trash` like for a tree delete; `_wireOperation` always sends the patch for the new types; acknowledgement and conflict handling (`outbox_store.dart` around lines 520-940) must handle `tree_trashed`/`tree_restored` and the `edit_deleted`/`parent_deleted`/`parent_has_live_children`/`delete_edited` conflicts of these ops (resolve = use server only).
+3. `pull_applier.dart` and the snapshot digest: read the two new columns.
+4. Repository capability (like `TreeDeleter`) plus workspace methods: trash with count preview, restore, purge (existing tombstone) only from the Trash with its own confirmation; trashed rows excluded from lists and counts; keep unsaved-edit and last-active-project protection.
+5. Trash screen (Tasks/Projects tabs) opened from the top right of the Projects overview; "Delete" becomes "Move to Trash"; gated on the server's `features` containing `trash`.
+6. Tests: SQLite, widget, goldens, and a two-client end-to-end test against a local database (`test/e2e/pg_harness.dart`).
