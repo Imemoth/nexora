@@ -91,3 +91,18 @@ Owner-authorized: the exact migration file below, and the hosted HTTP/JWT and tw
 Hosted test data written (all under the test account): one project `phase5-duetime-check` with 3 tasks, and 4 devices labelled `phase5-duetime-check` (two came from a script slip). Nothing existing was changed or deleted; one pre-existing open conflict is untouched.
 
 Windows DEVELOPMENT TEST build: workflow run `43884009708` (manual dispatch on the branch head, no merge commit), source `8fe2d592ed76d97d505ec0140870f21b87d0c53e`, artifact `nexora-windows-sync-DEVELOPMENT-TEST` (id 14232624117, 13,928,779 bytes, SHA-256 `f6a2cd7738f3e457c5ff29041028c7328e0c0f0dc5f6df6264e96cbd3849a03f`). CI: build, sign-in self-test, shell smoke (single instance, tray), ZIP smoke launch PASS. About screen on a real Windows machine vs `BUILD-INFO.json`: NOT TESTED. F1 to F20 remain NOT TESTED.
+
+## Round 3 manual checks (Projects, Archived, Ctrl+F, sign-in): **not run**
+
+Automated tests pass on the development machine; none of these has been tried by a person on a physical Windows keyboard.
+
+| # | Check | Pass when | Result |
+|---|---|---|---|
+| P1 | Click the Projects heading | The centre shows each project with total, done and overdue counts; the details pane is hidden | |
+| P2 | Arrow beside Projects; + ; a project in the sidebar | The arrow folds and unfolds the project list; + creates a project; a sidebar project opens its own list; a card opens the same list | |
+| P3 | Projects with unsaved edits in a task | Save / Discard / Cancel dialog appears before leaving; Cancel keeps the edit | |
+| A1 | Archive a task, look at All and a project | It leaves the list and the counts; the Archived chip shows it; Done tasks stay visible; Show archived appears when it is selected | |
+| A2 | Wide and narrow list | Priority and due date line up on wide rows; the status badge stays at the right; narrow rows keep title and due date readable | |
+| K1-K4 | Ctrl+F from a task row, the Dashboard, a focused sidebar entry (Tab), and a focused status chip (Tab or click) | The search field is focused and the first typed letter lands without a click. **K4 (status chip) did not reproduce in tests and stays open** | |
+| S1 | Sign-in dialog | Email and Password are clearly apart; both focus frames visible; Tab, hidden password, Enter and inline error work at 100 % and 150 % scaling | |
+| T1 | Trash | Not available: blocked, see `trash-restore-blocker-2026-12-15.md` | n/a |

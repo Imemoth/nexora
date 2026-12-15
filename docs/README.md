@@ -57,6 +57,7 @@
 | `operations/phase-5-implementation-record-2026-11-16.md` | implementation record | current evidence for Phase 5 | packages, presentation versus functional changes, changed tests, new tests, review points, follow-up fixes (section 8) |
 | `operations/due-time-hosted-migration.md` | operations | current, **prepared (not applied)** | the exact hosted change for synchronized due times: digests, deployment sequence, verification queries, rollback and recovery, client/version policy, owner decisions |
 | `operations/phase-5-acceptance.md` | checklist | current | Windows visual acceptance checklist for the owner (open) |
+| `operations/trash-restore-blocker-2026-12-15.md` | blocker record | current | why a recoverable Trash is blocked by permanent tombstones (D-T) and what a safe design needs; nothing implemented |
 | `operations/phase-4-implementation-record-2026-11-14.md` | implementation record | current evidence for Phase 4 | device-local reminders, tray, notifications, decisions, tests, limitations |
 | `operations/phase-3-integration-review-2026-11-14.md` | review | current | diff review against `main`, hosted/repository consistency, integration risks |
 | `operations/v1-rc-evidence-record.md` | evidence record | current | CI run ids for the release candidate code head |
