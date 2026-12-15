@@ -83,7 +83,10 @@ abstract final class AppStrings {
   static const resizeHint =
       'Drag, or use the left and right arrow keys. Home restores the default.';
   static const fieldParentTask = 'Parent task';
-  static const parentSearchHint = 'Search or choose a parent task';
+  static const parentTaskLabel = '↳ Parent task';
+  static const parentSelectHint = 'Select a parent task';
+  static const parentSearchInProject = 'Search tasks in this project';
+  static const parentNoMatch = 'No matching task';
   static const parentNone = 'This project has no task that can be a parent';
   static String parentChoiceSummary(List<String> path) => path.join(' › ');
   static const unsavedIndicator = 'Edited, not saved';

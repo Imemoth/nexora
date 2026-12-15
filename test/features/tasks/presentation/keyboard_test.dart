@@ -348,13 +348,12 @@ void main() {
         // The archived task cannot be the parent, so the dialog opens with the
         // picker empty and the user chooses one.
         expect(_inDialog(AppStrings.newSubtaskTitle), findsOneWidget);
-        final field = tester.widget<TextField>(
-          find.descendant(
-            of: find.byKey(const ValueKey('create-parent')),
-            matching: find.byType(TextField),
-          ),
+        expect(
+          tester
+              .widget<Text>(find.byKey(const ValueKey('create-parent-value')))
+              .data,
+          AppStrings.parentSelectHint,
         );
-        expect(field.controller!.text, isEmpty);
       },
     );
 

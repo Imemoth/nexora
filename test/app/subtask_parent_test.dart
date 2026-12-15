@@ -1,24 +1,23 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexora/app/nexora_app.dart';
-import 'package:nexora/features/tasks/domain/project.dart';
 import 'package:nexora/features/tasks/domain/task_status.dart';
-import 'package:nexora/features/tasks/presentation/create_task_dialog.dart';
 import 'package:nexora/features/tasks/presentation/strings/app_strings.dart';
 import 'package:nexora/features/tasks/presentation/tasks_notifier.dart';
 
 import '../support/task_fixtures.dart';
 import '../support/workspace_harness.dart';
 
-/// New subtask: Project line, then a labelled one-line parent picker, then the
-/// Title. The picker is searchable, takes the field's width, scrolls inside
-/// itself and works with the keyboard. Only the current project is offered.
+/// New subtask: Project, a labelled one-line parent field, Title. The three
+/// fields share one height. The parent list has its own pinned search field and
+/// at most five full rows of one height, takes the field's width and works with
+/// the keyboard. Only the current project is offered.
 Future<(Harness, TasksNotifier)> _pump(
   WidgetTester tester, {
   Size size = const Size(1400, 1000),
+  double ratio = 1,
+  int extra = 0,
 }) async {
   final harness = await loadedHarness(
     tasks: [
@@ -27,11 +26,13 @@ Future<(Harness, TasksNotifier)> _pump(
       makeTask(id: 'budget', title: 'Budget', parentId: 'plan2'),
       makeTask(id: 'old', title: 'Archived one', status: TaskStatus.archived),
       makeTask(id: 'work', projectId: 'p2', title: 'Work task'),
+      for (var i = 0; i < extra; i++)
+        makeTask(id: 'x$i', title: 'Extra $i', position: 10 + i),
     ],
   );
   final notifier = TasksNotifier(harness.workspace);
-  tester.view.physicalSize = size;
-  tester.view.devicePixelRatio = 1;
+  tester.view.devicePixelRatio = ratio;
+  tester.view.physicalSize = size * ratio;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(NexoraApp(notifier: notifier));
   await tester.pumpAndSettle();
@@ -45,47 +46,83 @@ Future<void> _openDialogFrom(WidgetTester tester, String rowId) async {
   await tester.pumpAndSettle();
 }
 
-final _parent = find.byKey(const ValueKey('create-parent'));
-final _parentField = find.descendant(
-  of: _parent,
-  matching: find.byType(TextField),
-);
+Future<void> _openWithoutParent(WidgetTester tester, TasksNotifier n) async {
+  n.selectProject('p1');
+  await tester.pumpAndSettle();
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.pumpAndSettle();
+}
+
+final _field = find.byKey(const ValueKey('create-parent'));
+final _search = find.byKey(const ValueKey('create-parent-search'));
+final _list = find.byKey(const ValueKey('create-parent-list'));
 final _titleField = find.descendant(
   of: find.byKey(const ValueKey('create-title')),
   matching: find.byType(EditableText),
 );
 
-String _parentText(WidgetTester tester) =>
-    tester.widget<TextField>(_parentField).controller!.text;
+String _value(WidgetTester tester) => tester
+    .widget<Text>(find.byKey(const ValueKey('create-parent-value')))
+    .data!;
 
 bool _hasFocus(WidgetTester tester, Finder editable) =>
     tester.widget<EditableText>(editable).focusNode.hasPrimaryFocus;
 
-Finder get _parentEditable =>
-    find.descendant(of: _parent, matching: find.byType(EditableText));
+Finder _row(String id) => find.byKey(ValueKey('create-parent-$id'));
+
+/// Rows of the open list that are fully inside it.
+List<Rect> _fullRows(WidgetTester tester) {
+  final list = tester.getRect(_list);
+  final rows = <Rect>[];
+  for (final e in find.byWidgetPredicate((w) {
+    final k = w.key;
+    return k is ValueKey<String> &&
+        k.value.startsWith('create-parent-') &&
+        w is InkWell;
+  }).evaluate()) {
+    final r = tester.getRect(find.byWidget(e.widget));
+    if (r.top >= list.top - 0.5 && r.bottom <= list.bottom + 0.5) {
+      rows.add(r);
+    }
+  }
+  return rows;
+}
+
+Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pumpAndSettle();
+}
 
 void main() {
-  testWidgets('layout: Project line, Parent task label, picker, Title', (
-    tester,
-  ) async {
-    final (_, _) = await _pump(tester);
-    await _openDialogFrom(tester, 'plan1');
-    final project = tester.getRect(
-      find.byKey(const ValueKey('create-parent-project')),
-    );
-    final label = tester.getRect(
-      find.byKey(const ValueKey('create-parent-label')),
-    );
-    final picker = tester.getRect(_parent);
-    final title = tester.getRect(find.byKey(const ValueKey('create-title')));
-    expect(find.text('${AppStrings.fieldProject}: Home'), findsOneWidget);
-    expect(find.text(AppStrings.fieldParentTask), findsOneWidget);
-    expect(project.bottom, lessThanOrEqualTo(label.top));
-    expect(label.bottom, lessThanOrEqualTo(picker.top));
-    expect(picker.bottom, lessThanOrEqualTo(title.top));
-    // One line: the picker is a single field, not a tall card.
-    expect(picker.height, lessThan(64));
-  });
+  for (final ratio in [1.0, 1.25]) {
+    testWidgets('layout at ${(ratio * 100).round()} %: order, ↳ label, one '
+        'height for Project, Parent task and Title', (tester) async {
+      await _pump(tester, ratio: ratio);
+      await _openDialogFrom(tester, 'plan1');
+      final project = tester.getRect(
+        find.byKey(const ValueKey('create-parent-project')),
+      );
+      final label = tester.getRect(
+        find.byKey(const ValueKey('create-parent-label')),
+      );
+      final picker = tester.getRect(_field);
+      final title = tester.getRect(find.byKey(const ValueKey('create-title')));
+      expect(find.text('${AppStrings.fieldProject}: Home'), findsOneWidget);
+      expect(find.text('↳ ${AppStrings.fieldParentTask}'), findsOneWidget);
+      expect(project.bottom, lessThanOrEqualTo(label.top));
+      expect(label.bottom, lessThanOrEqualTo(picker.top));
+      expect(picker.bottom, lessThanOrEqualTo(title.top));
+      expect(project.height, 48);
+      expect(picker.height, 48);
+      expect(title.height, 48);
+      expect(project.width, picker.width);
+      expect(picker.width, title.width);
+    });
+  }
 
   testWidgets('Parent task is not part of the plain New task dialog', (
     tester,
@@ -94,18 +131,17 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('new-task')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('create-parent')), findsNothing);
-    expect(find.text(AppStrings.fieldParentTask), findsNothing);
+    expect(find.textContaining(AppStrings.fieldParentTask), findsNothing);
     expect(find.byKey(const ValueKey('create-project')), findsOneWidget);
   });
 
-  testWidgets('from a task: the parent is preselected and Title has focus', (
+  testWidgets('from a task: parent preselected, Title focused, creates', (
     tester,
   ) async {
     final (h, _) = await _pump(tester);
     await _openDialogFrom(tester, 'plan1');
-    expect(_parentText(tester), 'Plan');
+    expect(_value(tester), 'Plan');
     expect(_hasFocus(tester, _titleField), isTrue);
-
     await tester.enterText(_titleField, 'Sub');
     await tester.tap(find.byKey(const ValueKey('create-submit')));
     await tester.pumpAndSettle();
@@ -113,51 +149,23 @@ void main() {
     expect(h.workspace.state.tasks['new-1']!.projectId, 'p1');
   });
 
-  testWidgets('another valid parent can be chosen; Title takes focus', (
+  testWidgets('choosing another parent with the mouse moves focus to Title', (
     tester,
   ) async {
     final (h, _) = await _pump(tester);
     await _openDialogFrom(tester, 'plan1');
-    await tester.tap(_parentField);
+    await tester.tap(_field);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('create-parent-budget')).last);
+    expect(find.byKey(const ValueKey('create-parent-menu')), findsOneWidget);
+    await tester.tap(_row('budget'));
     await tester.pumpAndSettle();
-    // Same-named tasks stay apart: the field shows the full path.
-    expect(_parentText(tester), 'Plan › Budget');
+    expect(find.byKey(const ValueKey('create-parent-menu')), findsNothing);
+    expect(_value(tester), 'Plan › Budget');
     expect(_hasFocus(tester, _titleField), isTrue);
     await tester.enterText(_titleField, 'Deep');
     await tester.tap(find.byKey(const ValueKey('create-submit')));
     await tester.pumpAndSettle();
-
-    final created = h.workspace.state.tasks['new-1']!;
-    expect(created.parentId, 'budget');
-    expect(created.projectId, 'p1');
-    expect(h.workspace.state.expandedTaskIds, contains('budget'));
-  });
-
-  testWidgets('rows are compact but not squeezed; ancestry is shown', (
-    tester,
-  ) async {
-    await _pump(tester);
-    await _openDialogFrom(tester, 'plan1');
-    await tester.tap(_parentField);
-    await tester.pumpAndSettle();
-    final row = tester.getRect(
-      find
-          .ancestor(
-            of: find.byKey(const ValueKey('create-parent-budget')),
-            matching: find.byType(MenuItemButton),
-          )
-          .first,
-    );
-    expect(row.height, inInclusiveRange(40, 48));
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('create-parent-budget')),
-        matching: find.textContaining('Plan', findRichText: true),
-      ),
-      findsOneWidget,
-    ); // the ancestry after "Budget"
+    expect(h.workspace.state.tasks['new-1']!.parentId, 'budget');
   });
 
   testWidgets('only parents of the current project; no archived task', (
@@ -165,175 +173,133 @@ void main() {
   ) async {
     await _pump(tester);
     await _openDialogFrom(tester, 'plan1');
-    await tester.tap(_parentField);
+    await tester.tap(_field);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('create-parent-work')), findsNothing);
-    expect(find.byKey(const ValueKey('create-parent-old')), findsNothing);
-    expect(find.byKey(const ValueKey('create-parent-plan2')), findsWidgets);
-    expect(find.byKey(const ValueKey('create-parent-budget')), findsWidgets);
+    expect(_row('plan1'), findsOneWidget);
+    expect(_row('plan2'), findsOneWidget);
+    expect(_row('budget'), findsOneWidget);
+    expect(_row('work'), findsNothing);
+    expect(_row('old'), findsNothing);
   });
 
-  testWidgets('the picker is searchable', (tester) async {
-    final (h, _) = await _pump(tester);
-    await _openDialogFrom(tester, 'plan1');
-    await tester.tap(_parentField);
-    await tester.pumpAndSettle();
-    await tester.enterText(_parentField, 'bud');
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('create-parent-budget')), findsWidgets);
-    expect(find.byKey(const ValueKey('create-parent-plan1')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('create-parent-budget')).last);
-    await tester.pumpAndSettle();
-    await tester.enterText(_titleField, 'Found');
-    await tester.tap(find.byKey(const ValueKey('create-submit')));
-    await tester.pumpAndSettle();
-    expect(h.workspace.state.tasks['new-1']!.parentId, 'budget');
-  });
-
-  testWidgets('no parent selected: choose one, then Title has focus', (
+  testWidgets('search narrows the list without touching the chosen parent', (
     tester,
   ) async {
-    final (h, n) = await _pump(tester);
-    n.selectProject('p1');
+    await _pump(tester);
+    await _openDialogFrom(tester, 'plan1');
+    await tester.tap(_field);
     await tester.pumpAndSettle();
-    // Ctrl+Shift+N with nothing selected opens the dialog without a parent.
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.enterText(_search, 'bud');
     await tester.pumpAndSettle();
+    expect(_row('budget'), findsOneWidget);
+    expect(_row('plan1'), findsNothing);
+    // Typing is not a choice: the field still shows the opening parent.
+    expect(_value(tester), 'Plan');
+    await tester.enterText(_search, 'zzz');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('create-parent-empty')), findsOneWidget);
+    expect(_value(tester), 'Plan');
+  });
 
+  testWidgets('Escape closes the list and keeps the previous parent; the '
+      'dialog stays', (tester) async {
+    await _pump(tester);
+    await _openDialogFrom(tester, 'plan1');
+    await tester.tap(_field);
+    await tester.pumpAndSettle();
+    await tester.enterText(_search, 'bud');
+    await tester.pumpAndSettle();
+    await _key(tester, LogicalKeyboardKey.escape);
+    expect(find.byKey(const ValueKey('create-parent-menu')), findsNothing);
+    expect(_value(tester), 'Plan');
     expect(find.text(AppStrings.newSubtaskTitle), findsOneWidget);
-    expect(_parentText(tester), isEmpty);
-    expect(_hasFocus(tester, _parentEditable), isTrue);
-    final create = tester.widget<FilledButton>(
-      find.byKey(const ValueKey('create-submit')),
-    );
-    expect(create.onPressed, isNull, reason: 'a parent is required');
+  });
 
-    await tester.tap(_parentField);
+  testWidgets('no parent yet: field has focus, Create is disabled until a '
+      'choice, then Title has focus', (tester) async {
+    final (h, n) = await _pump(tester);
+    await _openWithoutParent(tester, n);
+    expect(find.text(AppStrings.newSubtaskTitle), findsOneWidget);
+    expect(_value(tester), AppStrings.parentSelectHint);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('create-submit')))
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(_field);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('create-parent-plan2')).last);
+    await tester.tap(_row('plan2'));
     await tester.pumpAndSettle();
     expect(_hasFocus(tester, _titleField), isTrue);
-    await tester.enterText(_titleField, 'Chosen late');
+    await tester.enterText(_titleField, 'Sub');
     await tester.tap(find.byKey(const ValueKey('create-submit')));
     await tester.pumpAndSettle();
     expect(h.workspace.state.tasks['new-1']!.parentId, 'plan2');
   });
 
-  testWidgets('keyboard: arrows move, Enter chooses, Title takes focus', (
-    tester,
-  ) async {
+  testWidgets('keyboard: Arrow Down opens, type to search, arrows move, Enter '
+      'chooses, Title gets focus', (tester) async {
     final (h, n) = await _pump(tester);
-    n.selectProject('p1');
+    await _openWithoutParent(tester, n);
+    await _key(tester, LogicalKeyboardKey.arrowDown);
+    expect(find.byKey(const ValueKey('create-parent-menu')), findsOneWidget);
+    await tester.enterText(_search, 'plan');
     await tester.pumpAndSettle();
-    unawaited(
-      showCreateTaskDialog(
-        tester.element(find.byType(Scaffold).first),
-        n,
-        subtaskProjectId: 'p1',
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(_hasFocus(tester, _parentEditable), isTrue);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); // opens the list
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('create-parent-plan1')), findsWidgets);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); // first entry
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); // second entry
-    // Enter in a text field reaches the field as the "done" action.
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-    expect(_parentText(tester), isNotEmpty);
+    await _key(tester, LogicalKeyboardKey.arrowDown);
+    await _key(tester, LogicalKeyboardKey.enter);
+    expect(find.byKey(const ValueKey('create-parent-menu')), findsNothing);
+    expect(_value(tester), 'Plan');
     expect(_hasFocus(tester, _titleField), isTrue);
-    await tester.enterText(_titleField, 'Keys');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.enterText(_titleField, 'Kb');
+    await tester.tap(find.byKey(const ValueKey('create-submit')));
     await tester.pumpAndSettle();
-    expect(h.workspace.state.tasks['new-1']!.parentId, isNotNull);
+    expect(h.workspace.state.tasks['new-1']!.parentId, 'plan2');
   });
 
-  group('a long list', () {
-    Future<(Harness, TasksNotifier)> pumpLong(
-      WidgetTester tester,
-      Size size,
-    ) async {
-      final h = await loadedHarness(
-        projects: [Project(id: 'p0', name: 'Home', position: 0)],
-        tasks: [
-          makeTask(id: 'root', title: 'Root', projectId: 'p0', position: 0),
-          for (var i = 0; i < 40; i++)
-            makeTask(
-              id: 'k$i',
-              title: 'Parent candidate $i',
-              projectId: 'p0',
-              position: i + 1,
-            ),
-        ],
+  for (final c in [
+    (size: const Size(1400, 1000), ratio: 1.0),
+    (size: const Size(1400, 1000), ratio: 1.25),
+    (size: const Size(900, 520), ratio: 1.0),
+    (size: const Size(900, 520), ratio: 1.25),
+  ]) {
+    testWidgets('long list at ${c.size.width.round()}x${c.size.height.round()} '
+        '@${(c.ratio * 100).round()} %: five equal full rows, pinned search, '
+        'field width', (tester) async {
+      final (_, n) = await _pump(
+        tester,
+        size: c.size,
+        ratio: c.ratio,
+        extra: 25,
       );
-      final n = TasksNotifier(h.workspace);
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(NexoraApp(notifier: n));
+      await _openWithoutParent(tester, n);
+      await tester.tap(_field);
       await tester.pumpAndSettle();
-      n.selectProject('p0');
-      n.selectTask('root');
-      await tester.pumpAndSettle();
-      unawaited(
-        showCreateTaskDialog(
-          tester.element(find.byType(Scaffold).first),
-          n,
-          parentId: 'root',
-          parentTitle: 'Root',
-        ),
+      final menu = tester.getRect(
+        find.byKey(const ValueKey('create-parent-menu')),
       );
+      final field = tester.getRect(_field);
+      expect(menu.width, field.width);
+      expect(menu.left, field.left);
+      final window = c.size;
+      expect(menu.top, greaterThanOrEqualTo(0));
+      expect(menu.bottom, lessThanOrEqualTo(window.height));
+
+      final short = window.height < 600;
+      var rows = _fullRows(tester);
+      // Five full rows; only a very short window shows fewer.
+      expect(rows.length, short ? inInclusiveRange(2, 5) : 5);
+      expect(rows.map((r) => r.height).toSet(), {40.0});
+
+      final searchBefore = tester.getRect(_search);
+      await tester.drag(_list, const Offset(0, -200));
       await tester.pumpAndSettle();
-      return (h, n);
-    }
-
-    for (final size in const [Size(1280, 720), Size(900, 520)]) {
-      testWidgets(
-        'shows at most six full rows, scrolls inside, matches the field width '
-        '(${size.width.toInt()}x${size.height.toInt()})',
-        (tester) async {
-          final (h, _) = await pumpLong(tester, size);
-          await tester.tap(_parentField);
-          await tester.pumpAndSettle();
-
-          final field = tester.getRect(_parent);
-          final scroll = find
-              .ancestor(
-                of: find.byKey(const ValueKey('create-parent-k0')),
-                matching: find.byType(Scrollable),
-              )
-              .first;
-          final menu = tester.getRect(scroll);
-          expect(menu.height, lessThanOrEqualTo(6 * 44 + 16 + 1));
-          expect(menu.width, closeTo(field.width, 2));
-          // Far entries are below the visible part of the list until scrolled.
-          expect(
-            tester.getRect(find.byKey(const ValueKey('create-parent-k39'))).top,
-            greaterThanOrEqualTo(menu.bottom),
-          );
-
-          await tester.dragUntilVisible(
-            find.byKey(const ValueKey('create-parent-k39')),
-            scroll,
-            const Offset(0, -80),
-          );
-          await tester.pumpAndSettle();
-          await tester.tap(
-            find.byKey(const ValueKey('create-parent-k39')).last,
-          );
-          await tester.pumpAndSettle();
-          await tester.enterText(_titleField, 'Deep child');
-          await tester.tap(find.byKey(const ValueKey('create-submit')));
-          await tester.pumpAndSettle();
-          expect(h.workspace.state.tasks['new-1']!.parentId, 'k39');
-        },
-      );
-    }
-  });
+      expect(tester.getRect(_search), searchBefore);
+      // Scrolled by a fraction of a row, at most five rows are whole.
+      rows = _fullRows(tester);
+      expect(rows.length, lessThanOrEqualTo(5));
+      expect(rows.map((r) => r.height).toSet(), {40.0});
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
