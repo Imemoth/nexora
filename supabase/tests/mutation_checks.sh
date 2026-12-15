@@ -10,7 +10,7 @@ python3 - <<'PY'
 import re,json
 import glob
 def read(key): return open(glob.glob(f'migrations/*_nexora_{key}.sql')[0]).read()
-srcs={k: read(k) for k in ('sync_push','sync_resolve_revoke','sync_pull','sync_throttle','sync_response_bound','s9_revoke_direct_writes','due_time')}
+srcs={k: read(k) for k in ('sync_push','sync_resolve_revoke','sync_pull','sync_throttle','sync_response_bound','s9_revoke_direct_writes','due_time','trash')}
 muts=[
  ("anonymous identities accepted", "'is_anonymous', 'false')) = 'true'", "'is_anonymous', 'false')) = 'never'"),
  ("update ignores the owner filter", "where t.id = $1 and t.owner_id = $2 for update", "where t.id = $1 and $2 is not null for update"),
@@ -66,6 +66,18 @@ muts=[
  ("S9 leaves UPDATE granted", "revoke insert, update, delete, truncate, references, trigger", "revoke insert, delete, truncate, references, trigger", "s9_revoke_direct_writes"),
  ("S9 leaves INSERT granted", "revoke insert, update, delete, truncate, references, trigger", "revoke update, delete, truncate, references, trigger", "s9_revoke_direct_writes"),
  ("S9 also revokes SELECT", "revoke insert, update, delete, truncate, references, trigger", "revoke select, insert, update, delete, truncate, references, trigger", "s9_revoke_direct_writes"),
+
+ # ---- Trash (ADR 0005; migration 20261215100000_nexora_trash.sql)
+ ("update of a trashed entity allowed", "elsif v_cur ->> 'trashed_at' is not null then\n        -- Trash (ADR 0005): a trashed entity accepts no edit", "elsif false then\n        -- Trash (ADR 0005): a trashed entity accepts no edit", "trash"),
+ ("restore also revives tombstoned rows", "where t.owner_id = p_user and t.trash_batch_id = v_batch and t.deleted_at is null and t.id <> p_eid;", "where t.owner_id = p_user and t.trash_batch_id = v_batch and t.id <> p_eid;", "trash"),
+ ("project trash takes earlier separately trashed tasks along", "where t.id = any(v_all) and t.deleted_at is null and t.trashed_at is null;", "where t.id = any(v_all) and t.deleted_at is null;", "trash"),
+ ("trash ignores a late child", "if cardinality(v_missing) > 0 then\n          v_status := 'conflict'; v_kind := 'parent_has_live_children'; v_fields := array['trashed_at'];", "if false then\n          v_status := 'conflict'; v_kind := 'parent_has_live_children'; v_fields := array['trashed_at'];", "trash"),
+ ("restore ignores a trashed parent", "if v_pj is not null then\n          v_status := 'conflict'; v_kind := 'parent_deleted'; v_fields := array['trashed_at'];", "if false then\n          v_status := 'conflict'; v_kind := 'parent_deleted'; v_fields := array['trashed_at'];", "trash"),
+ ("recreate_copy may revive a purged trash entry", "p_c.kind in ('edit_deleted', 'exists')) or p_c.client_value ? 'tree' or p_c.client_value ? 'batch_id' then", "p_c.kind in ('edit_deleted', 'exists')) or p_c.client_value ? 'tree' then", "trash"),
+ ("a task may be created in a trashed project", "if v_pj ->> 'deleted_at' is not null or v_pj ->> 'trashed_at' is not null then raise", "if v_pj ->> 'deleted_at' is not null then raise", "trash"),
+ ("a trashed task is a valid parent", "and t.deleted_at is null and t.trashed_at is null;", "and t.deleted_at is null;", "trash"),
+ ("trash capability not advertised", "jsonb_build_array('due_time', 'trash')", "jsonb_build_array('due_time')", "trash"),
+ ("trash applies without the edited-member check", "where t.deleted_at is null and t.trashed_at is null and t.version > m.bv;", "where false and t.version > m.bv;", "trash"),
 ]
 out=[]
 files=[]
@@ -93,7 +105,7 @@ for ((i=0;i<n;i++)); do
     if [[ -f /tmp/_mut_${i}_${key}.sql ]]; then $PS -d "$db" -f /tmp/_mut_${i}_${key}.sql >/dev/null 2>&1; else $PS -d "$db" -f "$f" >/dev/null 2>&1; fi
   done
   failed=""
-  for t in s2_auth_grants_test s2_device_test s2_apply_test s2_push_test s2_contract_test s2_security_direct_test s3_resolve_test s3_tree_delete_test s3_revoke_test s4_pull_test s10_throttle_test s10_response_bound_test s9_direct_writes_test; do
+  for t in s2_auth_grants_test s2_device_test s2_apply_test s2_push_test s2_contract_test s2_security_direct_test s3_resolve_test s3_tree_delete_test s3_revoke_test s4_pull_test s10_throttle_test s10_response_bound_test s9_direct_writes_test due_time_test trash_test; do
     if psql -q -v ON_ERROR_STOP=1 -d "$db" -f tests/$t.sql >/dev/null 2>/tmp/_mut_err; then :; else failed="$failed $t"; fi
   done
   $PS -d postgres -c "drop database if exists $db" >/dev/null 2>&1
