@@ -38,3 +38,7 @@ It needs a **new hosted migration** of the sync core and an amendment of the syn
 4. Repository capability (like `TreeDeleter`) plus workspace methods: trash with count preview, restore, purge (existing tombstone) only from the Trash with its own confirmation; trashed rows excluded from lists and counts; keep unsaved-edit and last-active-project protection.
 5. Trash screen (Tasks/Projects tabs) opened from the top right of the Projects overview; "Delete" becomes "Move to Trash"; gated on the server's `features` containing `trash`.
 6. Tests: SQLite, widget, goldens, and a two-client end-to-end test against a local database (`test/e2e/pg_harness.dart`).
+
+## Update 2026-12-15 (final): client built
+
+All six client items above are implemented and committed locally on `feature/phase-5-ui-ux` (not pushed). The Trash exists and works on one device without a server, and across devices once the server has the (still unapplied) migration; against a server without it, Move to Trash is refused with a message. Manual checks T1 to T6 are in `phase-5-acceptance.md`. Still open and needing the owner: the hosted migration, approval of ADR 0005, the old-server behaviour, and how the REST API treats DELETE/restore.

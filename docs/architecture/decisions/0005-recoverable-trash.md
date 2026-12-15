@@ -48,4 +48,11 @@ All SQL suites (`supabase/tests/run_local.sh`), the new suite (69 assertions), t
 4. REST API (`claude/nexora-rest-api-v1-3cfc45`): keep `DELETE` as the tombstone (unchanged, recommended) and treat trash/restore as client-only operations for now; adding REST verbs is a separate decision.
 
 ## 8. Client status
-See `docs/operations/trash-restore-blocker-2026-12-15.md` (updated) and `docs/coordination/status-register.md` for exactly what is implemented on the client at the time of reading.
+Implemented on `feature/phase-5-ui-ux` (local commits, not pushed):
+- Local schema 7 (`trashed_at`/`trash_batch_id` on both tables; `sync_outbox` rebuilt for the `trash`/`restore` op types).
+- Outbox records one `trash` op for the root with the whole tree manifest and a `restore` op with the batch id; refused ops put the local state back to the server's.
+- The pull applier carries both columns. Trashed rows are excluded from every list and count and from reminders.
+- The workspace and UI: Delete became Move to Trash (same guards: unsaved edits, last active project); a Trash screen (Tasks and Projects tabs) from the Projects overview; Restore (disabled with the reason when the parent is still trashed); Delete for good only there, after its own confirmation, through the existing tombstone path. Nothing empties the Trash automatically.
+- Moving to the Trash is refused with a message while the signed-in server does not list the `trash` feature (a per-device trash that does not sync was rejected).
+- Conflicts of these ops accept only the server state.
+Tested: SQLite unit tests, widget tests, and `test/e2e/trash_sync_test.dart` against a disposable local PostgreSQL 18 (trash/restore across two clients with the same ids, project restore, earlier separate trash stays, a child added elsewhere becomes a visible conflict, purge is permanent, an old client's edit is refused and cannot revive, a server without the feature refuses). See `docs/coordination/status-register.md`.

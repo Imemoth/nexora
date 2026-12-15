@@ -105,4 +105,9 @@ Automated tests pass on the development machine; none of these has been tried by
 | A2 | Wide and narrow list | Priority and due date line up on wide rows; the status badge stays at the right; narrow rows keep title and due date readable | |
 | K1-K4 | Ctrl+F from a task row, the Dashboard, a focused sidebar entry (Tab), and a focused status chip (Tab or click) | The search field is focused and the first typed letter lands without a click. **K4 (status chip) did not reproduce in tests and stays open** | |
 | S1 | Sign-in dialog | Email and Password are clearly apart; both focus frames visible; Tab, hidden password, Enter and inline error work at 100 % and 150 % scaling | |
-| T1 | Trash | Not available: blocked, see `trash-restore-blocker-2026-12-15.md` | n/a |
+| T1 | Projects overview, Trash button (top right) | The Trash opens with Tasks and Projects tabs; Back to Projects returns | |
+| T2 | Open a task with a subtask, Move to Trash, confirm | Both leave the lists; the Trash Tasks tab shows ONE entry; Restore brings both back with the same parent link | |
+| T3 | Move a project to the Trash; look at Projects and Trash | The project and its tasks leave; Restore (Projects tab) brings them back; a task trashed earlier on its own stays in the Trash | |
+| T4 | Delete for good from the Trash | A separate confirmation appears; Cancel keeps the entry; confirming removes it everywhere and it cannot be restored; nothing is emptied automatically | |
+| T5 | Two machines, same account, against a server that HAS the Trash migration | Trash on one shows in the other's Trash after sync; Restore on the other returns it to the first. **Needs the hosted migration, which is not applied: run on a disposable stack only** | |
+| T6 | Signed in to a server WITHOUT the Trash migration | Move to Trash shows an explanatory message and changes nothing | |
