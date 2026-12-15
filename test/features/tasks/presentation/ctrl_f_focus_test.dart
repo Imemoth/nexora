@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexora/app/nexora_app.dart';
 import 'package:nexora/features/tasks/domain/task_ordering.dart';
+import 'package:nexora/features/tasks/domain/task_status.dart';
 import 'package:nexora/features/tasks/presentation/strings/app_strings.dart';
 import 'package:nexora/features/tasks/presentation/tasks_notifier.dart';
 
@@ -177,6 +178,58 @@ void main() {
     await tester.pumpAndSettle();
     await _ctrlF(tester);
     await expectFirstCharacterLands(tester);
+    expect(notifier.state.draft, isNull);
+  });
+
+  testWidgets('with nothing holding keyboard focus (focus on the route)', (
+    tester,
+  ) async {
+    await _pump(tester);
+    FocusManager.instance.primaryFocus?.unfocus(
+      disposition: UnfocusDisposition.scope,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      FocusManager.instance.primaryFocus,
+      isA<FocusScopeNode>(),
+      reason: 'the key has no widget to start from',
+    );
+    await _ctrlF(tester);
+    await expectFirstCharacterLands(tester);
+  });
+
+  testWidgets('keeps the status filter and a dirty draft', (tester) async {
+    final notifier = await _pump(tester);
+    notifier.filterStatus(TaskStatus.open);
+    notifier.selectTask('a');
+    await tester.pumpAndSettle();
+    notifier.editDraft(title: 'edited title');
+    await tester.pumpAndSettle();
+    FocusManager.instance.primaryFocus?.unfocus(
+      disposition: UnfocusDisposition.scope,
+    );
+    await tester.pumpAndSettle();
+    await _ctrlF(tester);
+    // The query matches the selected task, so the draft stays visible and the
+    // unsaved-change gate stays closed.
+    await _expectTypingWorks(tester);
+    expect(notifier.state.pending, isNull);
+    expect(notifier.state.statusFilter, TaskStatus.open);
+    expect(notifier.state.draft?.title, 'edited title');
+    expect(notifier.state.draft?.isDirty, isTrue);
+  });
+
+  testWidgets('does nothing behind an open dialog', (tester) async {
+    final notifier = await _pump(tester);
+    await tester.tap(find.text(AppStrings.newTaskAction).first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('create-title')), findsOneWidget);
+    FocusManager.instance.primaryFocus?.unfocus(
+      disposition: UnfocusDisposition.scope,
+    );
+    await tester.pumpAndSettle();
+    await _ctrlF(tester);
+    expect(_searchFocused(tester), isFalse);
     expect(notifier.state.draft, isNull);
   });
 }

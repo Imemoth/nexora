@@ -86,6 +86,10 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
+    // Fallback for Ctrl+F when no widget below consumed it, in particular when
+    // nothing holds keyboard focus (a focused widget that was removed leaves
+    // focus on the route, above every shortcut in the panes).
+    FocusManager.instance.addLateKeyEventHandler(_lateCtrlF);
     // The saved widths are the user's wish; the build fits them to the window.
     // Out-of-range values (an edited file) come back to the limits.
     final saved = widget.panelWidths?.load();
@@ -118,8 +122,32 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  /// Runs after the focus tree has had the key. It only handles Ctrl+F, only
+  /// while this screen is the top route (never behind a dialog), and exactly
+  /// like the pane shortcuts: Ctrl alone, no other modifier.
+  KeyEventResult _lateCtrlF(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.keyF ||
+        !HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isShiftPressed ||
+        HardwareKeyboard.instance.isAltPressed ||
+        HardwareKeyboard.instance.isMetaPressed ||
+        !mounted ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return KeyEventResult.ignored;
+    }
+    final notifier = TasksScope.of(context);
+    TaskCommands(
+      notifier: notifier,
+      focus: TaskKeyboardFocus.of(notifier),
+      inEditor: false,
+    ).run(TaskCommand.focusSearch, context);
+    return KeyEventResult.handled;
+  }
+
   @override
   void dispose() {
+    FocusManager.instance.removeLateKeyEventHandler(_lateCtrlF);
     if (_saveTimer?.isActive ?? false) {
       _saveWidths();
     }
