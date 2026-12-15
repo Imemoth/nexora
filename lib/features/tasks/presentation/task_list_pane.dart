@@ -5,6 +5,7 @@ import 'package:nexora/features/tasks/application/visible_task_row.dart';
 import 'package:nexora/features/tasks/application/workspace_error.dart';
 import 'package:nexora/features/tasks/application/workspace_state.dart';
 import 'package:nexora/features/tasks/domain/task_search.dart';
+import 'package:nexora/features/tasks/domain/task_status.dart';
 
 import 'keyboard_actions.dart';
 import 'keycap.dart';
@@ -174,6 +175,8 @@ class _HiddenNotice extends StatelessWidget {
         ? AppStrings.hiddenBySearch
         : reasons.contains(HiddenReason.statusFiltered)
         ? AppStrings.hiddenByStatus
+        : reasons.contains(HiddenReason.archivedHidden)
+        ? AppStrings.hiddenByArchived
         : reasons.contains(HiddenReason.collapsedAncestor)
         ? AppStrings.hiddenByCollapse
         : reasons.contains(HiddenReason.notInView)
@@ -197,6 +200,12 @@ class _HiddenNotice extends StatelessWidget {
           key: const ValueKey('reveal-clear-filter'),
           label: AppStrings.revealShowAllStatuses,
           onPressed: () => notifier.filterStatus(null),
+        ),
+      if (reasons.contains(HiddenReason.archivedHidden))
+        _NoticeAction(
+          key: const ValueKey('reveal-show-archived'),
+          label: AppStrings.revealShowArchived,
+          onPressed: () => notifier.filterStatus(TaskStatus.archived),
         ),
       if (reasons.contains(HiddenReason.collapsedAncestor) && task != null)
         _NoticeAction(

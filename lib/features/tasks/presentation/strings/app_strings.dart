@@ -23,6 +23,9 @@ abstract final class AppStrings {
       'The current search does not match it. The search stays until you clear it.';
   static const hiddenByStatus =
       'The status filter hides it. The filter stays until you change it.';
+  static const hiddenByArchived =
+      'It is archived. The list hides archived tasks unless you filter by Archived.';
+  static const revealShowArchived = 'Show archived';
   static const hiddenByCollapse = 'A collapsed parent contains it.';
   static const hiddenByView = 'It belongs to another project or view.';
   static String revealShowInProject(String project) =>

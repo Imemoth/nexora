@@ -53,7 +53,8 @@ void main() {
       _textOf(tester, 'list-title'),
       AppStrings.smartViewLabel(SmartView.all),
     );
-    expect(_textOf(tester, 'list-count'), AppStrings.taskCount(12));
+    // 12 demo tasks, one archived: the default list hides archived tasks.
+    expect(_textOf(tester, 'list-count'), AppStrings.taskCount(11));
   });
 
   testWidgets('tapping Today updates the header, the count and the selection', (
@@ -88,7 +89,7 @@ void main() {
       );
     }
     final work = find.byKey(const ValueKey('nav-project-project-work'));
-    expect(find.descendant(of: work, matching: _text('5')), findsOneWidget);
+    expect(find.descendant(of: work, matching: _text('4')), findsOneWidget);
   });
 
   testWidgets('tapping a project shows its tasks', (tester) async {
@@ -102,7 +103,7 @@ void main() {
       'project-work',
     );
     expect(_textOf(tester, 'list-title'), 'Work');
-    expect(_textOf(tester, 'list-count'), AppStrings.taskCount(5));
+    expect(_textOf(tester, 'list-count'), AppStrings.taskCount(4));
   });
 
   testWidgets('tapping a row selects it and fills the details pane', (

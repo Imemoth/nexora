@@ -40,6 +40,9 @@ enum HiddenReason {
 
   /// A parent above it is collapsed.
   collapsedAncestor,
+
+  /// It is archived and the list shows no archived tasks (no status filter).
+  archivedHidden,
 }
 
 /// Immutable snapshot of everything the presentation shows.
@@ -149,6 +152,8 @@ final class WorkspaceState {
     }
     if (statusFilter != null && task.status != statusFilter) {
       reasons.add(HiddenReason.statusFiltered);
+    } else if (!statusShown(task.status, statusFilter)) {
+      reasons.add(HiddenReason.archivedHidden);
     }
     if (reasons.isEmpty) {
       reasons.add(HiddenReason.collapsedAncestor);
@@ -156,10 +161,15 @@ final class WorkspaceState {
     return reasons;
   }
 
-  /// Number of tasks in [selection], ignoring the search query.
+  /// Number of tasks in [selection], ignoring the search query. Archived tasks
+  /// are not counted: they are not in the list either.
   int countFor(NavSelection selection) {
     return tasks.values
-        .where((task) => inSelection(task, selection, today))
+        .where(
+          (task) =>
+              task.status != TaskStatus.archived &&
+              inSelection(task, selection, today),
+        )
         .length;
   }
 
@@ -167,7 +177,16 @@ final class WorkspaceState {
   /// including children hidden under collapsed parents.
   int get resultCount {
     return tasks.values
-        .where((task) => matchesFilter(task, selection, searchQuery, today))
+        .where(
+          (task) =>
+              statusShown(
+                task.status,
+                statusFilter == TaskStatus.archived
+                    ? TaskStatus.archived
+                    : null,
+              ) &&
+              matchesFilter(task, selection, searchQuery, today),
+        )
         .length;
   }
 
@@ -177,13 +196,10 @@ final class WorkspaceState {
       if (matchesFilter(task, selection, searchQuery, today)) task,
   ];
 
-  /// Number of scoped tasks with [status] (null: every status), for the filter
-  /// chips.
+  /// Number of scoped tasks with [status] (null: every status except
+  /// archived), for the filter chips.
   int statusCount(TaskStatus? status) {
-    final scoped = scopedTasks;
-    return status == null
-        ? scoped.length
-        : scoped.where((task) => task.status == status).length;
+    return scopedTasks.where((task) => statusShown(task.status, status)).length;
   }
 
   /// Scoped tasks that are done.
