@@ -83,8 +83,8 @@ abstract final class AppStrings {
   static const resizeHint =
       'Drag, or use the left and right arrow keys. Home restores the default.';
   static const fieldParentTask = 'Parent task';
-  static const parentHelp =
-      'The subtask stays in the same project as its parent.';
+  static const parentSearchHint = 'Search or choose a parent task';
+  static const parentNone = 'This project has no task that can be a parent';
   static String parentChoiceSummary(List<String> path) => path.join(' › ');
   static const unsavedIndicator = 'Edited, not saved';
   static const saveAction = 'Save';

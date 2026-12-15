@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:nexora/core/result.dart';
 import 'package:nexora/features/tasks/application/nav_selection.dart';
 import 'package:nexora/features/tasks/application/workspace_error.dart';
@@ -17,6 +18,7 @@ Future<bool?> showCreateTaskDialog(
   TasksNotifier notifier, {
   String? parentId,
   String? parentTitle,
+  String? subtaskProjectId,
 }) {
   return showDialog<bool>(
     context: context,
@@ -24,15 +26,18 @@ Future<bool?> showCreateTaskDialog(
       notifier: notifier,
       parentId: parentId,
       parentTitle: parentTitle,
+      subtaskProjectId: subtaskProjectId,
     ),
   );
 }
 
-/// The open list of the project and parent pickers: it never grows past about
-/// five rows (a long list scrolls) so it cannot cover the dialog, also at 150 %
-/// scaling and in a short window. It takes the dialog family's colour and
-/// corner radius instead of the plain canvas colour.
+/// The open list of the project and parent pickers: it never grows past six
+/// full rows (a long list scrolls inside it) so it cannot cover the dialog, also
+/// at 150 % scaling and in a short window. It takes the dialog family's colour
+/// and corner radius instead of the plain canvas colour.
+const double _pickerRowHeight = 44;
 const double _pickerMenuMaxHeight = 264;
+const double _parentMenuMaxHeight = 6 * _pickerRowHeight + 16;
 const double _pickerMenuRadius = 12;
 
 /// Creates a root task or a subtask. A validation or save error keeps the
@@ -44,11 +49,16 @@ class CreateTaskDialog extends StatefulWidget {
     required this.notifier,
     this.parentId,
     this.parentTitle,
+    this.subtaskProjectId,
   });
 
   final TasksNotifier notifier;
   final String? parentId;
   final String? parentTitle;
+
+  /// A subtask dialog opened with no parent chosen yet: the project whose tasks
+  /// are offered as parents. Ignored when [parentId] is set.
+  final String? subtaskProjectId;
 
   @override
   State<CreateTaskDialog> createState() => _CreateTaskDialogState();
@@ -56,12 +66,24 @@ class CreateTaskDialog extends StatefulWidget {
 
 class _CreateTaskDialogState extends State<CreateTaskDialog> {
   final TextEditingController _title = TextEditingController();
+  final FocusNode _titleFocus = FocusNode(debugLabel: 'create-title');
   late String _projectId = _initialProjectId();
   late String? _parentId = widget.parentId;
   String? _error;
   bool _busy = false;
 
-  bool get _isSubtask => widget.parentId != null;
+  bool get _isSubtask =>
+      widget.parentId != null || widget.subtaskProjectId != null;
+
+  /// The project a subtask goes into: the one of the opening task, or the one
+  /// the dialog was opened for.
+  String? get _subtaskProjectId {
+    final origin = widget.parentId;
+    if (origin != null) {
+      return widget.notifier.state.tasks[origin]?.projectId;
+    }
+    return widget.subtaskProjectId;
+  }
 
   String _initialProjectId() {
     final selection = widget.notifier.state.selection;
@@ -75,11 +97,12 @@ class _CreateTaskDialogState extends State<CreateTaskDialog> {
   @override
   void dispose() {
     _title.dispose();
+    _titleFocus.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    if (_busy) {
+    if (_busy || (_isSubtask && _parentId == null)) {
       return;
     }
     setState(() {
@@ -124,7 +147,7 @@ class _CreateTaskDialogState extends State<CreateTaskDialog> {
   @override
   Widget build(BuildContext context) {
     final projects = widget.notifier.state.projects;
-    final canCreate = _isSubtask || projects.isNotEmpty;
+    final canCreate = _isSubtask ? _parentId != null : projects.isNotEmpty;
     final title = FocusTraversalOrder(
       order: const NumericFocusOrder(2),
       child: TextField(
@@ -132,7 +155,10 @@ class _CreateTaskDialogState extends State<CreateTaskDialog> {
         controller: _title,
         // Creating is the point of the dialog: the title is ready to type into
         // (the default project or parent is already chosen), and Enter creates.
-        autofocus: true,
+        // With no parent chosen yet the picker has focus first, and choosing
+        // one moves focus here.
+        focusNode: _titleFocus,
+        autofocus: !_isSubtask || _parentId != null,
         onSubmitted: (_) => _submit(),
         decoration: InputDecoration(
           labelText: AppStrings.fieldTitle,
@@ -156,16 +182,32 @@ class _CreateTaskDialogState extends State<CreateTaskDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (_isSubtask) ...[
+                _SubtaskProjectLine(
+                  name: widget.notifier.state.projects
+                      .where((p) => p.id == _subtaskProjectId)
+                      .map((p) => p.name)
+                      .firstOrNull,
+                ),
                 FocusTraversalOrder(
                   order: const NumericFocusOrder(1),
                   child: _ParentPicker(
                     notifier: widget.notifier,
-                    initialParentId: widget.parentId!,
-                    value: _parentId!,
-                    onChanged: (id) => setState(() => _parentId = id),
+                    projectId: _subtaskProjectId ?? '',
+                    value: _parentId,
+                    onChanged: (id) {
+                      setState(() => _parentId = id);
+                      _titleFocus.requestFocus();
+                      // The dropdown may give focus back to its own field while
+                      // it closes (a choice made with Enter); Title wins.
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) {
+                          _titleFocus.requestFocus();
+                        }
+                      });
+                    },
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 title,
               ] else ...[
                 if (projects.isNotEmpty) ...[
@@ -229,157 +271,221 @@ class _CreateTaskDialogState extends State<CreateTaskDialog> {
   }
 }
 
-/// Parent of a new subtask: preselected to the task it was opened from, and
-/// changeable to any other valid parent of the same project. Each choice shows
-/// its ancestry so same-named tasks can be told apart; the project is shown as
-/// fixed context.
-class _ParentPicker extends StatelessWidget {
+/// "Project: Home", the fixed context of a subtask dialog.
+class _SubtaskProjectLine extends StatelessWidget {
+  const _SubtaskProjectLine({required this.name});
+
+  final String? name;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = name;
+    if (label == null) {
+      return const SizedBox.shrink();
+    }
+    final c = NexoraColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text(
+        '${AppStrings.fieldProject}: $label',
+        key: const ValueKey('create-parent-project'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: NexoraText.caption.copyWith(color: c.textMuted),
+      ),
+    );
+  }
+}
+
+/// Parent of a new subtask: a labelled, single-line, searchable picker. Only
+/// the tasks of the current project are offered (the hierarchy rules of
+/// [subtaskParentChoices] apply). The open list takes the picker's width, has
+/// rounded corners, scrolls inside itself and shows at most six full rows. Each
+/// choice shows its ancestry so same-named tasks can be told apart.
+class _ParentPicker extends StatefulWidget {
   const _ParentPicker({
     required this.notifier,
-    required this.initialParentId,
+    required this.projectId,
     required this.value,
     required this.onChanged,
   });
 
   final TasksNotifier notifier;
-  final String initialParentId;
-  final String value;
+  final String projectId;
+  final String? value;
   final ValueChanged<String> onChanged;
+
+  @override
+  State<_ParentPicker> createState() => _ParentPickerState();
+}
+
+class _ParentPickerState extends State<_ParentPicker> {
+  late final FocusNode _focus = FocusNode(
+    debugLabel: 'create-parent',
+    onKeyEvent: _onKey,
+  );
+
+  /// The menu's controller, picked up from inside the field (the dropdown does
+  /// not expose it).
+  MenuController? _menu;
+
+  /// The dropdown moves through its list with the arrow keys only while it is
+  /// open. A closed picker opens on Arrow Down, Arrow Up or Enter instead of
+  /// ignoring them.
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final menu = _menu;
+    if (event is KeyUpEvent ||
+        menu == null ||
+        menu.isOpen ||
+        !(event.logicalKey == LogicalKeyboardKey.arrowDown ||
+            event.logicalKey == LogicalKeyboardKey.arrowUp ||
+            event.logicalKey == LogicalKeyboardKey.enter)) {
+      return KeyEventResult.ignored;
+    }
+    menu.open();
+    return KeyEventResult.handled;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.value == null) {
+      // No parent chosen yet: the picker is the first thing to act on.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _focus.requestFocus();
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  static String _path(ParentChoice choice) =>
+      AppStrings.parentChoiceSummary([...choice.ancestors, choice.task.title]);
 
   @override
   Widget build(BuildContext context) {
     final c = NexoraColors.of(context);
-    final state = notifier.state;
-    final origin = state.tasks[initialParentId];
-    if (origin == null) {
-      return const SizedBox.shrink();
-    }
-    final project = state.projects
-        .where((p) => p.id == origin.projectId)
-        .map((p) => p.name)
-        .firstOrNull;
     final choices = subtaskParentChoices(
-      tasks: state.tasks.values,
-      projectId: origin.projectId,
+      tasks: widget.notifier.state.tasks.values,
+      projectId: widget.projectId,
     );
-    // Keep the dropdown valid even if the origin is no longer a valid parent.
-    final selected = choices.any((ch) => ch.task.id == value) ? value : null;
-    final selectedChoice = choices
-        .where((ch) => ch.task.id == selected)
+    final selected = choices
+        .where((ch) => ch.task.id == widget.value)
         .firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (project != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              '${AppStrings.fieldProject}: $project',
-              key: const ValueKey('create-parent-project'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: NexoraText.caption.copyWith(color: c.textMuted),
+        Text(
+          AppStrings.fieldParentTask,
+          key: const ValueKey('create-parent-label'),
+          style: NexoraText.label.copyWith(color: c.text2),
+        ),
+        const SizedBox(height: 6),
+        DropdownMenu<String>(
+          key: const ValueKey('create-parent'),
+          focusNode: _focus,
+          expandedInsets: EdgeInsets.zero,
+          enabled: choices.isNotEmpty,
+          enableFilter: true,
+          requestFocusOnTap: true,
+          menuHeight: _parentMenuMaxHeight,
+          hintText: choices.isEmpty
+              ? AppStrings.parentNone
+              : AppStrings.parentSearchHint,
+          initialSelection: selected?.task.id,
+          textStyle: NexoraText.body.copyWith(color: c.text1),
+          trailingIcon: Builder(
+            builder: (ctx) {
+              _menu = MenuController.maybeOf(ctx);
+              return const Icon(Icons.arrow_drop_down);
+            },
+          ),
+          selectedTrailingIcon: const Icon(Icons.arrow_drop_up),
+          inputDecorationTheme: InputDecorationTheme(
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 12,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(_pickerMenuRadius),
             ),
           ),
-        // The parent is the one decision this dialog is about: it gets a calm
-        // accent frame, an icon and a heavier label, in both themes.
-        Container(
-          key: const ValueKey('create-parent-card'),
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-          decoration: BoxDecoration(
-            color: c.accentCyan.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: c.accentCyan, width: 1.5),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.subdirectory_arrow_right,
-                    size: 16,
-                    color: c.accentCyan,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    AppStrings.fieldParentTask.toUpperCase(),
-                    style: NexoraText.overline.copyWith(color: c.accentCyan),
-                  ),
-                ],
-              ),
-              DropdownButton<String>(
-                key: const ValueKey('create-parent'),
-                isExpanded: true,
-                menuMaxHeight: _pickerMenuMaxHeight,
+          menuStyle: MenuStyle(
+            backgroundColor: WidgetStatePropertyAll(c.surface2),
+            surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+            padding: const WidgetStatePropertyAll(
+              EdgeInsets.symmetric(vertical: 8),
+            ),
+            shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(_pickerMenuRadius),
-                dropdownColor: c.surface2,
-                value: selected,
-                itemHeight: null,
-                underline: const SizedBox.shrink(),
-                selectedItemBuilder: (_) => [
-                  for (final choice in choices)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        AppStrings.parentChoiceSummary([
-                          ...choice.ancestors,
-                          choice.task.title,
-                        ]),
-                        key: choice.task.id == selected
-                            ? const ValueKey('create-parent-selected')
-                            : null,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: NexoraText.bodyStrong.copyWith(color: c.text1),
-                      ),
-                    ),
-                ],
-                items: [
-                  for (final choice in choices)
-                    DropdownMenuItem<String>(
-                      key: ValueKey('create-parent-${choice.task.id}'),
-                      value: choice.task.id,
-                      child: Padding(
-                        padding: EdgeInsets.only(left: choice.depth * 14.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              choice.task.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            if (choice.ancestors.isNotEmpty)
-                              Text(
-                                AppStrings.parentChoiceSummary(
-                                  choice.ancestors,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: NexoraText.caption.copyWith(
-                                  color: c.textMuted,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-                onChanged: (id) {
-                  if (id != null) {
-                    onChanged(id);
-                  }
-                },
+                side: BorderSide(color: c.border),
               ),
-              if (selectedChoice != null)
-                Text(
-                  AppStrings.parentHelp,
-                  style: NexoraText.caption.copyWith(color: c.textMuted),
-                ),
-            ],
+            ),
           ),
+          filterCallback: (entries, filter) {
+            final needle = filter.trim().toLowerCase();
+            if (needle.isEmpty) {
+              return entries;
+            }
+            return [
+              for (final entry in entries)
+                if (entry.label.toLowerCase().contains(needle)) entry,
+            ];
+          },
+          dropdownMenuEntries: [
+            for (final choice in choices)
+              DropdownMenuEntry<String>(
+                value: choice.task.id,
+                // The label is the full path: it is what the field shows after
+                // a choice and what the search matches.
+                label: _path(choice),
+                labelWidget: Padding(
+                  key: ValueKey('create-parent-${choice.task.id}'),
+                  padding: EdgeInsets.only(
+                    left: choice.depth.clamp(0, 4) * 12.0,
+                  ),
+                  child: Text.rich(
+                    TextSpan(
+                      text: choice.task.title,
+                      children: [
+                        if (choice.ancestors.isNotEmpty)
+                          TextSpan(
+                            text:
+                                '  ${AppStrings.parentChoiceSummary(choice.ancestors)}',
+                            style: NexoraText.caption.copyWith(
+                              color: c.textMuted,
+                            ),
+                          ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                style: ButtonStyle(
+                  minimumSize: const WidgetStatePropertyAll(
+                    Size(0, _pickerRowHeight),
+                  ),
+                  maximumSize: const WidgetStatePropertyAll(
+                    Size(double.infinity, _pickerRowHeight),
+                  ),
+                  foregroundColor: WidgetStatePropertyAll(c.text1),
+                ),
+              ),
+          ],
+          onSelected: (id) {
+            if (id != null) {
+              widget.onChanged(id);
+            }
+          },
         ),
       ],
     );
