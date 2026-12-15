@@ -47,7 +47,7 @@ $PS -d "$DB" -f "$M" >/dev/null && snap > /tmp/_dt_again.txt && diff -q /tmp/_dt
 # a stored time makes the rollback lose data, by design: prove it drops only the column
 $PS -d "$DB" -c "update public.tasks set due_time = '09:30' where id = 'e2000000-0000-0000-0000-000000000001'" >/dev/null
 $PS -d "$DB" -f "$R" >/dev/null
-$PS -d "$DB" -c "select id, title, due_date from public.tasks order by id" > /tmp/_dt_cols_last.txt
+$PS -d "$DB" -c "select id, title, due_date from public.tasks order by id" | tr -d '\r' > /tmp/_dt_cols_last.txt   # psql.exe on Windows ends lines with CRLF
 [[ "$(cat /tmp/_dt_cols_last.txt)" == "$(printf 'e2000000-0000-0000-0000-000000000001|Dated|2026-11-20\ne2000000-0000-0000-0000-000000000002|Undated|')" ]] \
   && echo "PASS: rolling back with a stored time keeps every date and drops only the times (documented data loss)" \
   || { echo "FAIL: rollback with stored times changed more than the times"; cat /tmp/_dt_cols_last.txt; exit 1; }

@@ -27,7 +27,8 @@ cd api; npm ci; npm run typecheck; npm test      # needs a LOCAL PostgreSQL: PGH
 ```
 
 The integration tests create a throw-away database from the repository migrations, seed synthetic accounts/projects/tasks
-and tokens, and drop it afterwards. They refuse a non-local `PGHOST`. DB-level boundary tests:
+and tokens, and drop it afterwards. They refuse a non-local `PGHOST`.
+The PostgreSQL cluster must use a UTF-8 locale that knows Unicode case mapping (ICU or `en_US.utf8`, like the CI image and hosted Supabase): the `q` filters use `lower()`, so on a `--locale=C` cluster the Hungarian case-insensitivity tests (`ELSŐ` vs `Első`) fail. This is an environment prerequisite, not an API defect. DB-level boundary tests:
 `supabase/tests/api_tokens_test.sql` and `supabase/tests/api_writes_test.sql` (run with `supabase/tests/run_local.sh`).
 
 ## How a write is made safe
