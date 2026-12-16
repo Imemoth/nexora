@@ -107,6 +107,16 @@ class _CreateTaskDialogState extends State<CreateTaskDialog> {
     super.dispose();
   }
 
+  /// Enter in the subtask Title: creates only with a chosen parent and a
+  /// non-empty title (the Create button still reports an empty title).
+  void _submitFromTitle() {
+    if (_title.text.trim().isEmpty) {
+      _titleFocus.requestFocus();
+      return;
+    }
+    _submit();
+  }
+
   Future<void> _submit() async {
     if (_busy || (_isSubtask && _parentId == null)) {
       return;
@@ -165,32 +175,45 @@ class _CreateTaskDialogState extends State<CreateTaskDialog> {
             style: NexoraText.label.copyWith(color: c.text2),
           ),
           const SizedBox(height: 6),
-          SizedBox(
-            height: _fieldHeight,
-            child: TextField(
+          // The outline is drawn here, _fieldHeight tall like the Project and
+          // Parent task fields; the one-line TextField inside has no frame of
+          // its own, so the whole box is the field and its text is centred.
+          ListenableBuilder(
+            listenable: _titleFocus,
+            builder: (context, child) => Container(
               key: const ValueKey('create-title'),
+              height: _fieldHeight,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              alignment: Alignment.centerLeft,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(_pickerMenuRadius),
+                border: Border.all(
+                  color: _titleFocus.hasFocus ? c.accentCyan : c.border,
+                  width: _titleFocus.hasFocus ? 2 : 1,
+                ),
+              ),
+              child: child,
+            ),
+            child: TextField(
+              key: const ValueKey('create-title-input'),
               controller: _title,
               focusNode: _titleFocus,
               autofocus: _parentId != null,
-              expands: true,
-              maxLines: null,
-              minLines: null,
-              textAlignVertical: TextAlignVertical.center,
-              onSubmitted: (_) => _submit(),
+              maxLines: 1,
+              inputFormatters: [
+                FilteringTextInputFormatter.singleLineFormatter,
+              ],
+              // One line: Enter creates the subtask, once, when a parent is
+              // chosen and the title is not empty; an empty title creates nothing.
+              onSubmitted: (_) => _submitFromTitle(),
               style: NexoraText.body.copyWith(color: c.text1),
-              decoration: InputDecoration(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(_pickerMenuRadius),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(_pickerMenuRadius),
-                  borderSide: BorderSide(color: c.border),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(_pickerMenuRadius),
-                  borderSide: BorderSide(color: c.accentCyan, width: 2),
-                ),
+              decoration: const InputDecoration(
+                isCollapsed: true,
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
               ),
             ),
           ),

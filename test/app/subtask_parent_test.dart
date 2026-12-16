@@ -70,6 +70,16 @@ String _value(WidgetTester tester) => tester
     .widget<Text>(find.byKey(const ValueKey('create-parent-value')))
     .data!;
 
+FocusNode _titleFocusNode(WidgetTester tester) =>
+    tester.widget<EditableText>(_titleField).focusNode;
+
+/// Enter in a one-line text field reaches the app as the keyboard's "done"
+/// action (the text-input channel), not as a key event.
+Future<void> _enterInTitle(WidgetTester tester) async {
+  await tester.testTextInput.receiveAction(TextInputAction.done);
+  await tester.pumpAndSettle();
+}
+
 bool _hasFocus(WidgetTester tester, Finder editable) =>
     tester.widget<EditableText>(editable).focusNode.hasPrimaryFocus;
 
@@ -263,6 +273,101 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('create-submit')));
     await tester.pumpAndSettle();
     expect(h.workspace.state.tasks['new-1']!.parentId, 'plan2');
+  });
+
+  group('Enter in the subtask Title', () {
+    int count(Harness h) => h.workspace.state.tasks.length;
+
+    testWidgets('the Title is a single line; a pasted line break is dropped', (
+      tester,
+    ) async {
+      await _pump(tester);
+      await _openDialogFrom(tester, 'plan1');
+      expect(tester.widget<EditableText>(_titleField).maxLines, 1);
+      // The drawn outline (the box around the one-line field) is a full 48 high.
+      final box = find.byKey(const ValueKey('create-title'));
+      expect(tester.getSize(box).height, 48);
+      expect(tester.getSize(box).width, tester.getSize(_field).width);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('create-title-input'))).height,
+        lessThan(48),
+      );
+    });
+
+    testWidgets('a parent and a title: Enter creates exactly one subtask', (
+      tester,
+    ) async {
+      final (h, _) = await _pump(tester);
+      await _openDialogFrom(tester, 'plan1');
+      final before = count(h);
+      await tester.enterText(_titleField, 'Via Enter');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(count(h), before + 1);
+      final created = h.workspace.state.tasks.values.where(
+        (t) => t.title == 'Via Enter',
+      );
+      expect(created, hasLength(1));
+      expect(created.single.parentId, 'plan1');
+      expect(find.text(AppStrings.newSubtaskTitle), findsNothing);
+    });
+
+    testWidgets(
+      'an empty or blank title creates nothing and keeps the dialog',
+      (tester) async {
+        final (h, _) = await _pump(tester);
+        await _openDialogFrom(tester, 'plan1');
+        final before = count(h);
+        await _enterInTitle(tester);
+        await tester.enterText(_titleField, '   ');
+        await _enterInTitle(tester);
+        expect(count(h), before);
+        expect(find.text(AppStrings.newSubtaskTitle), findsOneWidget);
+        expect(_hasFocus(tester, _titleField), isTrue);
+      },
+    );
+
+    testWidgets('no parent chosen: Enter in Title creates nothing', (
+      tester,
+    ) async {
+      final (h, n) = await _pump(tester);
+      await _openWithoutParent(tester, n);
+      final before = count(h);
+      _titleFocusNode(tester).requestFocus();
+      await tester.pump();
+      await tester.enterText(_titleField, 'Orphan');
+      await _enterInTitle(tester);
+      expect(count(h), before);
+      expect(find.text(AppStrings.newSubtaskTitle), findsOneWidget);
+    });
+
+    testWidgets('open parent list: the first Enter only chooses and focuses '
+        'Title; the next Enter creates once', (tester) async {
+      final (h, n) = await _pump(tester);
+      await _openWithoutParent(tester, n);
+      final before = count(h);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(find.byKey(const ValueKey('create-parent-menu')), findsOneWidget);
+      await _key(tester, LogicalKeyboardKey.enter);
+      expect(find.byKey(const ValueKey('create-parent-menu')), findsNothing);
+      expect(_value(tester), 'Plan');
+      expect(count(h), before);
+      expect(find.text(AppStrings.newSubtaskTitle), findsOneWidget);
+      expect(_hasFocus(tester, _titleField), isTrue);
+      await _enterInTitle(tester);
+      expect(count(h), before);
+      await tester.enterText(_titleField, 'Chosen then created');
+      await _enterInTitle(tester);
+      expect(count(h), before + 1);
+      expect(
+        h.workspace.state.tasks.values
+            .where((t) => t.title == 'Chosen then created')
+            .single
+            .parentId,
+        'plan1',
+      );
+    });
   });
 
   for (final c in [
