@@ -1,0 +1,15 @@
+{
+  "name": "nexora-org-web",
+  "private": true,
+  "description": "Organisation pilot web client (DEVELOPMENT/TEST only, local/CI). Native HTML controls, no framework.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "build": "tsc --noEmit -p . && esbuild src/main.ts --bundle --minify --format=esm --target=es2022 --outfile=dist/app.js && node -e \"for (const f of ['index.html','styles.css']) require('fs').copyFileSync(f, 'dist/' + f)\"",
+    "dev": "node dev/server.mjs",
+    "seed": "node scripts/seed.mjs",
+    "e2e": "node --test --test-concurrency=1 e2e/walkthrough.test.mjs"
+  },
+  "devDependencies": { "esbuild": "0.25.12", "pg": "8.23.1", "typescript": "5.9.3" }
+}

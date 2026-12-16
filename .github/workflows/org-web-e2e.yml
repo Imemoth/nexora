@@ -1,0 +1,87 @@
+name: org-web-e2e
+
+# Organisation pilot web client (org-web/) in a real browser against a DISPOSABLE local Supabase stack
+# (Supabase CLI `supabase start`: Kong, GoTrue Auth, PostgREST, PostgreSQL 17). Two real GoTrue test accounts walk
+# through grant -> assignment -> status change (incl. a lost answer) -> revocation. No hosted project, no secrets:
+# the stack's own demo keys exist only inside this job.
+on:
+  pull_request:
+    paths: ['org-web/**', 'supabase/migrations/**', 'supabase/tests/00_bootstrap_local.sql', '.github/workflows/org-web-e2e.yml']
+  push:
+    branches: ['claude/**']
+    paths: ['org-web/**', 'supabase/migrations/**', 'supabase/tests/00_bootstrap_local.sql', '.github/workflows/org-web-e2e.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SUPABASE_CLI_VERSION: "2.122.1"
+
+jobs:
+  org-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - name: Start the disposable Supabase stack
+        run: |
+          set -euo pipefail
+          supabase --version
+          work="$RUNNER_TEMP/sbx"
+          mkdir -p "$work"
+          cd "$work"
+          supabase init < /dev/null
+          python3 - <<'PY'
+          import re
+          p = 'supabase/config.toml'
+          s = open(p).read()
+          s = re.sub(r'(?m)^major_version\s*=\s*\d+', 'major_version = 17', s)
+          s = re.sub(r'(?m)^enable_anonymous_sign_ins\s*=\s*\w+', 'enable_anonymous_sign_ins = true', s)
+          s = re.sub(r'(?m)^enable_signup\s*=\s*\w+', 'enable_signup = true', s)
+          open(p, 'w').write(s)
+          print(s[:0])
+          PY
+          grep -n -E "^(major_version|enable_anonymous_sign_ins|enable_signup|enable_confirmations|jwt_expiry|enable_refresh_token_rotation|refresh_token_reuse_interval)" supabase/config.toml
+          supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,storage-api,realtime,postgres-meta,supavisor
+          supabase status -o env > "$RUNNER_TEMP/stack.env"
+          # names only, never values
+          cut -d= -f1 "$RUNNER_TEMP/stack.env"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install, typecheck and build (org-web)
+        working-directory: org-web
+        run: npm ci && npm run typecheck && npm run build
+      - name: Load every migration with the cross-platform loader (the same script a developer runs)
+        working-directory: org-web
+        run: node scripts/load-migrations.mjs
+      - name: Start the dev gateway, seed two GoTrue test accounts, run the browser walk-through
+        working-directory: org-web
+        run: |
+          set -euo pipefail
+          set -a; . "$RUNNER_TEMP/stack.env"; set +a
+          ORG_API_URL="$API_URL" ORG_ANON_KEY="$ANON_KEY" ORG_DEV_FAULTS=1 node dev/server.mjs > "$RUNNER_TEMP/gw.log" 2>&1 &
+          sleep 2; cat "$RUNNER_TEMP/gw.log"
+          node scripts/seed.mjs | sed -E 's/(T-[A-Za-z0-9_-]+)/<password>/'
+          npm i --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+          ORG_SHOTS="$RUNNER_TEMP/shots" node --test --test-concurrency=1 --test-reporter=spec e2e/walkthrough.test.mjs
+      - name: Screenshots of the walk-through
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: org-web-walkthrough-screenshots
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+      - name: Stack logs (only when a step failed)
+        if: failure()
+        run: |
+          for c in $(docker ps -a --format '{{.Names}}' | grep -E 'auth|rest|kong' || true); do
+            echo "=== $c"; docker logs --tail 60 "$c" 2>&1 | sed -E 's/(eyJ[A-Za-z0-9_-]{10,})/<jwt>/g' || true
+          done

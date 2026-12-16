@@ -84,3 +84,11 @@ version check (`FOR UPDATE`), apply, store result, audit. All in one transaction
 
 The personal ACL matrix in `supabase/tests/s2_auth_grants_test.sql` leaves the `nexora_org_*` wrappers to the exact
 ACL check `S1_execute_acl_exact` in the organisation suite.
+
+## Web client (local/CI only)
+
+`org-web/` is the minimal web client chosen for the pilot (TypeScript, native HTML controls; owner decision D2,
+2026-12-16): "Nekem kiosztva", "Projekt feladatai" (assignment) and "Projektjogok" (admin). Every change goes out only
+with an explicit save button; arrow keys in a select send nothing. Run instructions, the browser walk-through test and
+the manual NVDA checklist: `org-web/README.md`; CI: `.github/workflows/org-web-e2e.yml` (real Supabase Auth, two test
+accounts). Not hosted anywhere.
