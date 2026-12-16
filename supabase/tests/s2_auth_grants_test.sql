@@ -74,6 +74,8 @@ begin
       (select p.oid::regprocedure::text fn, coalesce(a2.grantee::regrole::text, 'PUBLIC') g
          from pg_proc p, lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a2
         where p.pronamespace in ('public'::regnamespace,'nexora_private'::regnamespace) and a2.privilege_type = 'EXECUTE'
+          -- the organisation pilot wrappers (public.nexora_org_*) have their own exact ACL check in org_pilot_test.sql
+          and p.proname not like 'nexora\_org\_%'
        except select * from (values
           ('nexora_set_updated_at()','postgres'),('nexora_set_updated_at()','service_role'),
           ('rls_auto_enable()','postgres'),('rls_auto_enable()','service_role'),
@@ -101,7 +103,7 @@ begin
   perform pg_temp.assert('every_expected_execute_grant_exists',
     (select count(*) from pg_proc p, lateral aclexplode(p.proacl) a2
       where p.pronamespace in ('public'::regnamespace,'nexora_private'::regnamespace) and a2.privilege_type='EXECUTE'
-        and a2.grantee = 'authenticated'::regrole) = 10);
+        and a2.grantee = 'authenticated'::regrole and p.proname not like 'nexora\_org\_%') = 10);
   perform pg_temp.assert('no_function_has_a_null_acl',
     not exists (select 1 from pg_proc where pronamespace in ('public'::regnamespace,'nexora_private'::regnamespace) and proacl is null));
   perform pg_temp.assert('schema_usage_only_for_authenticated',
@@ -110,7 +112,8 @@ begin
   perform pg_temp.assert('no_new_public_definer_functions',
     (select array_agg(proname::text order by proname) from pg_proc where pronamespace='public'::regnamespace and prosecdef) = array['rls_auto_enable']);
   perform pg_temp.assert('public_function_set_is_exactly_the_reviewed_seven',
-    (select array_agg(proname::text order by proname) from pg_proc where pronamespace='public'::regnamespace)
+    (select array_agg(proname::text order by proname) from pg_proc where pronamespace='public'::regnamespace
+        and proname not like 'nexora\_org\_%')
       = array['nexora_register_device','nexora_resolve_conflict','nexora_revoke_device','nexora_set_updated_at','nexora_sync_pull','nexora_sync_push','rls_auto_enable']);
   -- S9 final state: no client write privilege on the synchronized tables (the pre-S9 state is asserted by s2_pre_s9_grants_test.sql)
   perform pg_temp.assert('direct_table_grants_after_s9',

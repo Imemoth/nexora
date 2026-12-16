@@ -25,6 +25,7 @@
 | `architecture/sync-contract.md` | contract | current (S0 protocol detail) | |
 | `architecture/sync-design-phase-2b.md` | design | historical design (Phase 2B), still valid for rationale | |
 | `architecture/phase-2a-data-contract-alignment.md` | alignment record | historical (written on the Phase 2A branch) | hosted status line corrected |
+| `architecture/org-pilot.md` | design + test record | current, local/CI only (not applied, not deployed) | organisation pilot schema `nexora_org`: authorization rule, revocation, idempotency, client contract |
 | `architecture/decisions/0001-flutter-offline-first.md` | ADR | current | |
 | `architecture/decisions/0002-sync-protocol.md` | ADR | current | implementation-status table corrected |
 | `architecture/decisions/0003-phase-5-ui-ux.md` | ADR | current | Phase 5: Midnight theme, per-device theme preference, dashboard, status filter, quick add, delete, sign-out gate, sync severity |

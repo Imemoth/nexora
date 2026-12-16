@@ -48,6 +48,8 @@ jobs:
         run: supabase/tests/concurrency/s3_s4_concurrency.sh nx_ci
       - name: Throttle concurrency (exactly the limit succeeds, refusals leave the counter exact)
         run: supabase/tests/concurrency/s10_throttle_concurrency.sh nx_ci
+      - name: Organisation pilot multi-session (revoke x write both orders, suspension x write, stale race; negative control)
+        run: supabase/tests/concurrency/org_pilot_concurrency.sh nx_ci
       - name: S3, S4, throttle, response-bound and S9 rollbacks restore the catalog exactly
         run: supabase/tests/verify_rollbacks.sh nx_rb
       - name: Limit measurements (100-op push, 500-row pull, resolve, 1000-descendant tree delete, largest response)
