@@ -24,7 +24,7 @@ rows() { $PS -d "$DB" -c "select id, project_id, title, due_date, version, field
 $PS -d postgres -c "drop database if exists $DB" -c "create database $DB"
 $PS -d postgres -tAc "select 1 from pg_roles where rolname='anon'" | grep -q 1 && sed '/^create role/d' tests/00_bootstrap_local.sql > /tmp/_boot_dt.sql || cp tests/00_bootstrap_local.sql /tmp/_boot_dt.sql
 $PS -d "$DB" -f /tmp/_boot_dt.sql >/dev/null
-for f in migrations/*.sql; do [[ "$f" == "$M" ]] && continue; $PS -d "$DB" -f "$f" >/dev/null; done
+for f in migrations/*.sql; do [[ "$f" == "$M" || "$f" == *_nexora_api_*.sql || "$f" == *_nexora_trash.sql ]] && continue; $PS -d "$DB" -f "$f" >/dev/null; done
 $PS -d "$DB" >/dev/null <<'SQL'
 insert into auth.users(id) values ('aaaaaaaa-0000-0000-0000-000000000001');
 insert into public.projects(id, owner_id, name) values ('e1000000-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-000000000001','Existing');
@@ -47,7 +47,7 @@ $PS -d "$DB" -f "$M" >/dev/null && snap > /tmp/_dt_again.txt && diff -q /tmp/_dt
 # a stored time makes the rollback lose data, by design: prove it drops only the column
 $PS -d "$DB" -c "update public.tasks set due_time = '09:30' where id = 'e2000000-0000-0000-0000-000000000001'" >/dev/null
 $PS -d "$DB" -f "$R" >/dev/null
-$PS -d "$DB" -c "select id, title, due_date from public.tasks order by id" > /tmp/_dt_cols_last.txt
+$PS -d "$DB" -c "select id, title, due_date from public.tasks order by id" | tr -d '\r' > /tmp/_dt_cols_last.txt   # psql.exe on Windows ends lines with CRLF
 [[ "$(cat /tmp/_dt_cols_last.txt)" == "$(printf 'e2000000-0000-0000-0000-000000000001|Dated|2026-11-20\ne2000000-0000-0000-0000-000000000002|Undated|')" ]] \
   && echo "PASS: rolling back with a stored time keeps every date and drops only the times (documented data loss)" \
   || { echo "FAIL: rollback with stored times changed more than the times"; cat /tmp/_dt_cols_last.txt; exit 1; }

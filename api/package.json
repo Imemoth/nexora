@@ -1,0 +1,25 @@
+{
+  "name": "nexora-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Nexora REST API v1 (development/test only). Transport-independent request handler plus a loopback-only Node adapter.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.ts\"",
+    "serve": "node src/node-server.ts"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "typescript": "7.0.2"
+  }
+}

@@ -18,6 +18,7 @@
 | `coordination/status-register.md` | register | **current, authoritative** | status, migrations, decisions, gates, blockers, evidence index |
 | `coordination/phase-3-s5-outbox-v2.md` | spec (reconstructed, corrected for OD-7 to OD-9) | current planning baseline | S5 implemented and in use; design baseline |
 | `coordination/phase-2a-sync-requirements.md` | change request CR-2A-001 | current (requirements REQ-1..8); answered in part | proposal SQL corrected 2026-11-12 (rowid order, no auto replay); see S5 doc 3a |
+| `api/rest-v1/Nexora-REST-API-v1-terv.md` (+ `Nexora-REST-API-v1.openapi.json`) | design + OpenAPI contract | design baseline for REST API v1 | implementation in `api/` (rounds 1-2: read and write endpoints), see `api/README.md` for decisions where the contract is silent |
 | `architecture/data-contract.md` | contract | current | status column kept in step with the register |
 | `architecture/s2-wire-contract.md` | contract | current, authoritative for push | amended 2026-11-12 |
 | `architecture/s3-s4-wire-contract.md` | contract | current, authoritative for tree delete, resolve, revoke and pull | |

@@ -1,0 +1,3221 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Nexora REST API v1",
+    "version": "1.0.0-draft.1",
+    "description": "Tervezési szerződés, nem futó szolgáltatás. A dinamikus működési és engedélyezési szabályokat a Nexora-REST-API-v1-terv.md részletezi. Minden adat szintetikus. Lomtarazott (desktop Trash) projekt vagy feladat az API szamara ugyanugy lathatatlan, mint a tombstone: GET/PUT/PATCH/DELETE 404, listaban nem szerepel; az API sosem allitja be es nem torli a trashed_at mezot, a DELETE vegleges tombstone marad."
+  },
+  "servers": [
+    {
+      "url": "https://api.nexora.example",
+      "description": "Mintaalapcím; cseréld a jóváhagyott fejlesztői végpont címére."
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Project",
+      "description": "Szinkronizált projektek."
+    },
+    {
+      "name": "Task",
+      "description": "Szinkronizált feladatok és alfeladatok."
+    }
+  ],
+  "paths": {
+    "/v1/projects": {
+      "get": {
+        "operationId": "listprojects",
+        "tags": [
+          "Project"
+        ],
+        "summary": "Lapozott lista.",
+        "x-nexora-required-scopes": [
+          "projects:read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Lapozott válasz.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectPage"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "8d273b21-cf69-4f3e-b976-e68618c3615c",
+                      "version": "2",
+                      "created_at": "2026-12-13T07:00:00Z",
+                      "updated_at": "2026-12-13T07:05:00Z",
+                      "name": "Próbaprojekt",
+                      "sort_order": 0
+                    }
+                  ],
+                  "next_cursor": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          },
+          {
+            "$ref": "#/components/parameters/q"
+          }
+        ]
+      },
+      "head": {
+        "operationId": "headprojects",
+        "tags": [
+          "Project"
+        ],
+        "summary": "Lista metaadatai válaszbody nélkül.",
+        "x-nexora-required-scopes": [
+          "projects:read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista fejlécei.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/HeadersOnly400"
+          },
+          "401": {
+            "$ref": "#/components/responses/HeadersOnly401"
+          },
+          "403": {
+            "$ref": "#/components/responses/HeadersOnly403"
+          },
+          "422": {
+            "$ref": "#/components/responses/HeadersOnly422"
+          },
+          "429": {
+            "$ref": "#/components/responses/HeadersOnly429"
+          },
+          "500": {
+            "$ref": "#/components/responses/HeadersOnly500"
+          },
+          "503": {
+            "$ref": "#/components/responses/HeadersOnly503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          },
+          {
+            "$ref": "#/components/parameters/q"
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createProject",
+        "tags": [
+          "Project"
+        ],
+        "summary": "Erőforrás létrehozása, visszajátszható eredménnyel.",
+        "x-nexora-required-scopes": [
+          "projects:write",
+          "projects:read"
+        ],
+        "responses": {
+          "201": {
+            "description": "Létrehozott erőforrás.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Location": {
+                "description": "Kanonikus erőforrás URI vagy relatív útvonala.",
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              },
+              "ETag": {
+                "description": "Erős reprezentáció-validator.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 255,
+                  "description": "Egyetlen erős, idézőjeles ETag; '*' és W/ nem támogatott.",
+                  "example": "\"task-v1-7\""
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Csak ismételt, azonos kérés válaszánál true.",
+                "schema": {
+                  "type": "string",
+                  "const": "true"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                },
+                "example": {
+                  "id": "8d273b21-cf69-4f3e-b976-e68618c3615c",
+                  "version": "1",
+                  "created_at": "2026-12-13T07:00:00Z",
+                  "updated_at": "2026-12-13T07:00:00Z",
+                  "name": "Próbaprojekt",
+                  "sort_order": 0
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/idem"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCreate"
+              },
+              "example": {
+                "name": "Próbaprojekt"
+              }
+            }
+          }
+        }
+      },
+      "options": {
+        "operationId": "optionsProjectCollection",
+        "tags": [
+          "Project"
+        ],
+        "summary": "Az útvonal engedélyezett HTTP-metódusai.",
+        "x-nexora-required-scopes": [],
+        "responses": {
+          "204": {
+            "description": "Metóduslista és jóváhagyott CORS preflight.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Allow": {
+                "description": "Engedélyezett metódusok.",
+                "schema": {
+                  "type": "string",
+                  "example": "GET, HEAD, POST, OPTIONS"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/HeadersOnly403"
+          },
+          "429": {
+            "$ref": "#/components/responses/HeadersOnly429"
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/projects/{project_id}": {
+      "parameters": [
+        {
+          "name": "project_id",
+          "in": "path",
+          "required": true,
+          "description": "Kanonikus UUIDv4.",
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getProject",
+        "tags": [
+          "Project"
+        ],
+        "summary": "Erőforrás és aktuális verziójelölő.",
+        "x-nexora-required-scopes": [
+          "projects:read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Aktuális reprezentáció.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "ETag": {
+                "description": "Erős reprezentáció-validator.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 255,
+                  "description": "Egyetlen erős, idézőjeles ETag; '*' és W/ nem támogatott.",
+                  "example": "\"task-v1-7\""
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                },
+                "example": {
+                  "id": "8d273b21-cf69-4f3e-b976-e68618c3615c",
+                  "version": "2",
+                  "created_at": "2026-12-13T07:00:00Z",
+                  "updated_at": "2026-12-13T07:05:00Z",
+                  "name": "Próbaprojekt",
+                  "sort_order": 0
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      },
+      "head": {
+        "operationId": "headProject",
+        "tags": [
+          "Project"
+        ],
+        "summary": "Erőforrás fejlécei válaszbody nélkül.",
+        "x-nexora-required-scopes": [
+          "projects:read"
+        ],
+        "responses": {
+          "200": {
+            "description": "A részlet fejlécei.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "ETag": {
+                "description": "Erős reprezentáció-validator.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 255,
+                  "description": "Egyetlen erős, idézőjeles ETag; '*' és W/ nem támogatott.",
+                  "example": "\"task-v1-7\""
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/HeadersOnly400"
+          },
+          "401": {
+            "$ref": "#/components/responses/HeadersOnly401"
+          },
+          "403": {
+            "$ref": "#/components/responses/HeadersOnly403"
+          },
+          "404": {
+            "$ref": "#/components/responses/HeadersOnly404"
+          },
+          "429": {
+            "$ref": "#/components/responses/HeadersOnly429"
+          },
+          "500": {
+            "$ref": "#/components/responses/HeadersOnly500"
+          },
+          "503": {
+            "$ref": "#/components/responses/HeadersOnly503"
+          }
+        }
+      },
+      "put": {
+        "operationId": "replaceProject",
+        "tags": [
+          "Project"
+        ],
+        "summary": "Egy létező erőforrás teljes írható reprezentációjának cseréje.",
+        "x-nexora-required-scopes": [
+          "projects:write",
+          "projects:read"
+        ],
+        "responses": {
+          "200": {
+            "description": "A kiszolgáló által előállított normalizált reprezentáció. A PUT-válasz szándékosan nem tartalmaz ETag fejlécet; az új tag GET vagy HEAD kéréssel kérhető le.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                },
+                "example": {
+                  "id": "8d273b21-cf69-4f3e-b976-e68618c3615c",
+                  "version": "2",
+                  "created_at": "2026-12-13T07:00:00Z",
+                  "updated_at": "2026-12-13T07:05:00Z",
+                  "name": "Próbaprojekt",
+                  "sort_order": 0
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectReplace"
+              },
+              "example": {
+                "name": "Próbaprojekt",
+                "sort_order": 0
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchProject",
+        "tags": [
+          "Project"
+        ],
+        "summary": "Csak a küldött mezők módosítása, az összefüggő határidőmezők szabályaival.",
+        "x-nexora-required-scopes": [
+          "projects:write",
+          "projects:read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Módosított vagy változatlan reprezentáció.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "ETag": {
+                "description": "Erős reprezentáció-validator.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 255,
+                  "description": "Egyetlen erős, idézőjeles ETag; '*' és W/ nem támogatott.",
+                  "example": "\"task-v1-7\""
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                },
+                "example": {
+                  "id": "8d273b21-cf69-4f3e-b976-e68618c3615c",
+                  "version": "3",
+                  "created_at": "2026-12-13T07:00:00Z",
+                  "updated_at": "2026-12-13T07:16:00Z",
+                  "name": "Új név",
+                  "sort_order": 0
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectPatch"
+              },
+              "example": {
+                "name": "Új név"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteProject",
+        "tags": [
+          "Project"
+        ],
+        "summary": "Függő, élő erőforrás nélküli elem törlésének jelölése.",
+        "x-nexora-required-scopes": [
+          "projects:delete"
+        ],
+        "responses": {
+          "204": {
+            "description": "Logikai törlés, válaszbody nélkül.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem412"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "description": "Csak élő feladat nélküli és nem utolsó projekt törölhető. Különben 409."
+      },
+      "options": {
+        "operationId": "optionsProjectItem",
+        "tags": [
+          "Project"
+        ],
+        "summary": "Az útvonal engedélyezett HTTP-metódusai.",
+        "x-nexora-required-scopes": [],
+        "responses": {
+          "204": {
+            "description": "Metóduslista és jóváhagyott CORS preflight.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Allow": {
+                "description": "Engedélyezett metódusok.",
+                "schema": {
+                  "type": "string",
+                  "example": "GET, HEAD, PUT, PATCH, DELETE, OPTIONS"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/HeadersOnly403"
+          },
+          "429": {
+            "$ref": "#/components/responses/HeadersOnly429"
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/tasks": {
+      "get": {
+        "operationId": "listtasks",
+        "tags": [
+          "Task"
+        ],
+        "summary": "Lapozott lista.",
+        "x-nexora-required-scopes": [
+          "tasks:read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Lapozott válasz.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskPage"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "9804d517-1a97-402e-a531-ace689cff99b",
+                      "version": "7",
+                      "created_at": "2026-12-13T07:10:00Z",
+                      "updated_at": "2026-12-13T07:15:00Z",
+                      "project_id": "8d273b21-cf69-4f3e-b976-e68618c3615c",
+                      "parent_id": null,
+                      "title": "Próba feladat",
+                      "status": "open",
+                      "priority": "high",
+                      "due_date": "2027-01-15",
+                      "due_time": "09:00",
+                      "sort_order": 0,
+                      "completed_at": null
+                    }
+                  ],
+                  "next_cursor": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          },
+          {
+            "$ref": "#/components/parameters/q"
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "description": "Szűrés a projekt azonosítójára.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "parent_id",
+            "in": "query",
+            "required": false,
+            "description": "Szülő azonosítója vagy root a gyökérfeladatokhoz.",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                {
+                  "type": "string",
+                  "const": "root"
+                }
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Csak megadott státusz; kihagyva az archivált feladat nincs listában.",
+            "schema": {
+              "$ref": "#/components/schemas/TaskStatus"
+            }
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "required": false,
+            "description": "Szűrés prioritásra.",
+            "schema": {
+              "$ref": "#/components/schemas/TaskPriority"
+            }
+          },
+          {
+            "name": "due_from",
+            "in": "query",
+            "required": false,
+            "description": "Inkluzív kezdőnap.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "due_to",
+            "in": "query",
+            "required": false,
+            "description": "Inkluzív zárónap.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ]
+      },
+      "head": {
+        "operationId": "headtasks",
+        "tags": [
+          "Task"
+        ],
+        "summary": "Lista metaadatai válaszbody nélkül.",
+        "x-nexora-required-scopes": [
+          "tasks:read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista fejlécei.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/HeadersOnly400"
+          },
+          "401": {
+            "$ref": "#/components/responses/HeadersOnly401"
+          },
+          "403": {
+            "$ref": "#/components/responses/HeadersOnly403"
+          },
+          "422": {
+            "$ref": "#/components/responses/HeadersOnly422"
+          },
+          "429": {
+            "$ref": "#/components/responses/HeadersOnly429"
+          },
+          "500": {
+            "$ref": "#/components/responses/HeadersOnly500"
+          },
+          "503": {
+            "$ref": "#/components/responses/HeadersOnly503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          },
+          {
+            "$ref": "#/components/parameters/q"
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "description": "Szűrés a projekt azonosítójára.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "parent_id",
+            "in": "query",
+            "required": false,
+            "description": "Szülő azonosítója vagy root a gyökérfeladatokhoz.",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                {
+                  "type": "string",
+                  "const": "root"
+                }
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Csak megadott státusz; kihagyva az archivált feladat nincs listában.",
+            "schema": {
+              "$ref": "#/components/schemas/TaskStatus"
+            }
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "required": false,
+            "description": "Szűrés prioritásra.",
+            "schema": {
+              "$ref": "#/components/schemas/TaskPriority"
+            }
+          },
+          {
+            "name": "due_from",
+            "in": "query",
+            "required": false,
+            "description": "Inkluzív kezdőnap.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "due_to",
+            "in": "query",
+            "required": false,
+            "description": "Inkluzív zárónap.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createTask",
+        "tags": [
+          "Task"
+        ],
+        "summary": "Erőforrás létrehozása, visszajátszható eredménnyel.",
+        "x-nexora-required-scopes": [
+          "tasks:write",
+          "tasks:read"
+        ],
+        "responses": {
+          "201": {
+            "description": "Létrehozott erőforrás.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Location": {
+                "description": "Kanonikus erőforrás URI vagy relatív útvonala.",
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              },
+              "ETag": {
+                "description": "Erős reprezentáció-validator.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 255,
+                  "description": "Egyetlen erős, idézőjeles ETag; '*' és W/ nem támogatott.",
+                  "example": "\"task-v1-7\""
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Csak ismételt, azonos kérés válaszánál true.",
+                "schema": {
+                  "type": "string",
+                  "const": "true"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                },
+                "example": {
+                  "id": "9804d517-1a97-402e-a531-ace689cff99b",
+                  "version": "1",
+                  "created_at": "2026-12-13T07:10:00Z",
+                  "updated_at": "2026-12-13T07:10:00Z",
+                  "project_id": "8d273b21-cf69-4f3e-b976-e68618c3615c",
+                  "parent_id": null,
+                  "title": "Próba feladat",
+                  "notes": "",
+                  "status": "open",
+                  "priority": "high",
+                  "due_date": "2027-01-15",
+                  "due_time": "09:00",
+                  "sort_order": 0,
+                  "completed_at": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/idem"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskCreate"
+              },
+              "example": {
+                "project_id": "8d273b21-cf69-4f3e-b976-e68618c3615c",
+                "title": "Próba feladat",
+                "priority": "high",
+                "due_date": "2027-01-15",
+                "due_time": "09:00"
+              }
+            }
+          }
+        }
+      },
+      "options": {
+        "operationId": "optionsTaskCollection",
+        "tags": [
+          "Task"
+        ],
+        "summary": "Az útvonal engedélyezett HTTP-metódusai.",
+        "x-nexora-required-scopes": [],
+        "responses": {
+          "204": {
+            "description": "Metóduslista és jóváhagyott CORS preflight.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Allow": {
+                "description": "Engedélyezett metódusok.",
+                "schema": {
+                  "type": "string",
+                  "example": "GET, HEAD, POST, OPTIONS"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/HeadersOnly403"
+          },
+          "429": {
+            "$ref": "#/components/responses/HeadersOnly429"
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/tasks/{task_id}": {
+      "parameters": [
+        {
+          "name": "task_id",
+          "in": "path",
+          "required": true,
+          "description": "Kanonikus UUIDv4.",
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getTask",
+        "tags": [
+          "Task"
+        ],
+        "summary": "Erőforrás és aktuális verziójelölő.",
+        "x-nexora-required-scopes": [
+          "tasks:read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Aktuális reprezentáció.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "ETag": {
+                "description": "Erős reprezentáció-validator.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 255,
+                  "description": "Egyetlen erős, idézőjeles ETag; '*' és W/ nem támogatott.",
+                  "example": "\"task-v1-7\""
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                },
+                "example": {
+                  "id": "9804d517-1a97-402e-a531-ace689cff99b",
+                  "version": "7",
+                  "created_at": "2026-12-13T07:10:00Z",
+                  "updated_at": "2026-12-13T07:15:00Z",
+                  "project_id": "8d273b21-cf69-4f3e-b976-e68618c3615c",
+                  "parent_id": null,
+                  "title": "Próba feladat",
+                  "notes": "",
+                  "status": "open",
+                  "priority": "high",
+                  "due_date": "2027-01-15",
+                  "due_time": "09:00",
+                  "sort_order": 0,
+                  "completed_at": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      },
+      "head": {
+        "operationId": "headTask",
+        "tags": [
+          "Task"
+        ],
+        "summary": "Erőforrás fejlécei válaszbody nélkül.",
+        "x-nexora-required-scopes": [
+          "tasks:read"
+        ],
+        "responses": {
+          "200": {
+            "description": "A részlet fejlécei.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "ETag": {
+                "description": "Erős reprezentáció-validator.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 255,
+                  "description": "Egyetlen erős, idézőjeles ETag; '*' és W/ nem támogatott.",
+                  "example": "\"task-v1-7\""
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/HeadersOnly400"
+          },
+          "401": {
+            "$ref": "#/components/responses/HeadersOnly401"
+          },
+          "403": {
+            "$ref": "#/components/responses/HeadersOnly403"
+          },
+          "404": {
+            "$ref": "#/components/responses/HeadersOnly404"
+          },
+          "429": {
+            "$ref": "#/components/responses/HeadersOnly429"
+          },
+          "500": {
+            "$ref": "#/components/responses/HeadersOnly500"
+          },
+          "503": {
+            "$ref": "#/components/responses/HeadersOnly503"
+          }
+        }
+      },
+      "put": {
+        "operationId": "replaceTask",
+        "tags": [
+          "Task"
+        ],
+        "summary": "Egy létező erőforrás teljes írható reprezentációjának cseréje.",
+        "x-nexora-required-scopes": [
+          "tasks:write",
+          "tasks:read"
+        ],
+        "responses": {
+          "200": {
+            "description": "A kiszolgáló által előállított normalizált reprezentáció. A PUT-válasz szándékosan nem tartalmaz ETag fejlécet; az új tag GET vagy HEAD kéréssel kérhető le.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                },
+                "example": {
+                  "id": "9804d517-1a97-402e-a531-ace689cff99b",
+                  "version": "8",
+                  "created_at": "2026-12-13T07:10:00Z",
+                  "updated_at": "2026-12-13T07:16:00Z",
+                  "project_id": "8d273b21-cf69-4f3e-b976-e68618c3615c",
+                  "parent_id": null,
+                  "title": "Próba feladat",
+                  "notes": "",
+                  "status": "done",
+                  "priority": "high",
+                  "due_date": "2027-01-15",
+                  "due_time": "09:00",
+                  "sort_order": 0,
+                  "completed_at": "2026-12-13T07:16:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskReplace"
+              },
+              "example": {
+                "parent_id": null,
+                "title": "Próba feladat",
+                "notes": "",
+                "status": "done",
+                "priority": "high",
+                "due_date": "2027-01-15",
+                "due_time": "09:00",
+                "sort_order": 0
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchTask",
+        "tags": [
+          "Task"
+        ],
+        "summary": "Csak a küldött mezők módosítása, az összefüggő határidőmezők szabályaival.",
+        "x-nexora-required-scopes": [
+          "tasks:write",
+          "tasks:read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Módosított vagy változatlan reprezentáció.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "ETag": {
+                "description": "Erős reprezentáció-validator.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 255,
+                  "description": "Egyetlen erős, idézőjeles ETag; '*' és W/ nem támogatott.",
+                  "example": "\"task-v1-7\""
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                },
+                "example": {
+                  "id": "9804d517-1a97-402e-a531-ace689cff99b",
+                  "version": "8",
+                  "created_at": "2026-12-13T07:10:00Z",
+                  "updated_at": "2026-12-13T07:16:00Z",
+                  "project_id": "8d273b21-cf69-4f3e-b976-e68618c3615c",
+                  "parent_id": null,
+                  "title": "Próba feladat",
+                  "notes": "",
+                  "status": "done",
+                  "priority": "high",
+                  "due_date": "2027-01-15",
+                  "due_time": "09:00",
+                  "sort_order": 0,
+                  "completed_at": "2026-12-13T07:16:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskPatch"
+              },
+              "example": {
+                "status": "done"
+              }
+            }
+          }
+        },
+        "description": "Kihagyott mező marad. A dátum törlése törli az időt; a dátum cseréje megőrzi a korábbi időt, ha nem küldesz újat."
+      },
+      "delete": {
+        "operationId": "deleteTask",
+        "tags": [
+          "Task"
+        ],
+        "summary": "Függő, élő erőforrás nélküli elem törlésének jelölése.",
+        "x-nexora-required-scopes": [
+          "tasks:delete"
+        ],
+        "responses": {
+          "204": {
+            "description": "Logikai törlés, válaszbody nélkül.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem412"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ]
+      },
+      "options": {
+        "operationId": "optionsTaskItem",
+        "tags": [
+          "Task"
+        ],
+        "summary": "Az útvonal engedélyezett HTTP-metódusai.",
+        "x-nexora-required-scopes": [],
+        "responses": {
+          "204": {
+            "description": "Metóduslista és jóváhagyott CORS preflight.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Nincs megosztott vagy tartós klienscache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Allow": {
+                "description": "Engedélyezett metódusok.",
+                "schema": {
+                  "type": "string",
+                  "example": "GET, HEAD, PUT, PATCH, DELETE, OPTIONS"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/HeadersOnly403"
+          },
+          "429": {
+            "$ref": "#/components/responses/HeadersOnly429"
+          }
+        },
+        "security": []
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Érvényes felhasználói munkamenet vagy visszavonható Nexora-integrációs token."
+      }
+    },
+    "parameters": {
+      "limit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "description": "Oldalméret.",
+        "schema": {
+          "type": "integer",
+          "default": 25,
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "cursor": {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "description": "A megelőző oldal next_cursor értéke, eredeti szűrőkhöz.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      },
+      "q": {
+        "name": "q",
+        "in": "query",
+        "required": false,
+        "description": "Kis- és nagybetűtől független részszöveg a névben vagy címben.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      },
+      "ifMatch": {
+        "name": "If-Match",
+        "in": "header",
+        "required": true,
+        "description": "Az aktuális reprezentáció erős ETag-je.",
+        "schema": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 255,
+          "description": "Egyetlen erős, idézőjeles ETag; '*' és W/ nem támogatott.",
+          "example": "\"task-v1-7\""
+        }
+      },
+      "idem": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "Stabil kulcs az azonos POST újrapróbálásához.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[!-~]+$"
+        }
+      }
+    },
+    "schemas": {
+      "TaskStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "in_progress",
+          "review",
+          "done",
+          "archived"
+        ]
+      },
+      "TaskPriority": {
+        "type": "string",
+        "enum": [
+          "none",
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "Project": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$",
+            "description": "Átlátszatlanként kezelendő decimális szerververzió."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Trim után legfeljebb 200 UTF-16 kódegység; a kiszolgáló ellenőrzi."
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "name",
+          "sort_order"
+        ]
+      },
+      "ProjectCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Trim után legfeljebb 200 UTF-16 kódegység; a kiszolgáló ellenőrzi."
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "ProjectReplace": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Trim után legfeljebb 200 UTF-16 kódegység; a kiszolgáló ellenőrzi."
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "name",
+          "sort_order"
+        ],
+        "additionalProperties": false
+      },
+      "ProjectPatch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Trim után legfeljebb 200 UTF-16 kódegység; a kiszolgáló ellenőrzi."
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "additionalProperties": false,
+        "minProperties": 1
+      },
+      "Task": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$",
+            "description": "Átlátszatlanként kezelendő decimális szerververzió."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Trim után legfeljebb 200 UTF-16 kódegység; a kiszolgáló ellenőrzi."
+          },
+          "status": {
+            "$ref": "#/components/schemas/TaskStatus"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/TaskPriority"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "due_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+                "example": "09:00"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "Z$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "project_id",
+          "parent_id",
+          "title",
+          "status",
+          "priority",
+          "due_date",
+          "due_time",
+          "sort_order",
+          "completed_at",
+          "notes"
+        ]
+      },
+      "TaskSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$",
+            "description": "Átlátszatlanként kezelendő decimális szerververzió."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Trim után legfeljebb 200 UTF-16 kódegység; a kiszolgáló ellenőrzi."
+          },
+          "status": {
+            "$ref": "#/components/schemas/TaskStatus"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/TaskPriority"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "due_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+                "example": "09:00"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "Z$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "project_id",
+          "parent_id",
+          "title",
+          "status",
+          "priority",
+          "due_date",
+          "due_time",
+          "sort_order",
+          "completed_at"
+        ]
+      },
+      "TaskCreate": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Trim után legfeljebb 200 UTF-16 kódegység; a kiszolgáló ellenőrzi."
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 16000
+          },
+          "status": {
+            "$ref": "#/components/schemas/TaskStatus"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/TaskPriority"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "due_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+                "example": "09:00"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "project_id",
+          "title"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "due_time"
+              ],
+              "properties": {
+                "due_time": {
+                  "type": "string"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "due_date"
+              ],
+              "properties": {
+                "due_date": {
+                  "type": "string",
+                  "format": "date"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "TaskReplace": {
+        "type": "object",
+        "properties": {
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Trim után legfeljebb 200 UTF-16 kódegység; a kiszolgáló ellenőrzi."
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 16000
+          },
+          "status": {
+            "$ref": "#/components/schemas/TaskStatus"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/TaskPriority"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "due_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+                "example": "09:00"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "parent_id",
+          "title",
+          "notes",
+          "status",
+          "priority",
+          "due_date",
+          "due_time",
+          "sort_order"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "due_time"
+              ],
+              "properties": {
+                "due_time": {
+                  "type": "string"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "due_date"
+              ],
+              "properties": {
+                "due_date": {
+                  "type": "string",
+                  "format": "date"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "TaskPatch": {
+        "type": "object",
+        "properties": {
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Trim után legfeljebb 200 UTF-16 kódegység; a kiszolgáló ellenőrzi."
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 16000
+          },
+          "status": {
+            "$ref": "#/components/schemas/TaskStatus"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/TaskPriority"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "due_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+                "example": "09:00"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "additionalProperties": false,
+        "minProperties": 1,
+        "not": {
+          "required": [
+            "due_date",
+            "due_time"
+          ],
+          "properties": {
+            "due_date": {
+              "type": "null"
+            },
+            "due_time": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ProjectPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            }
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "TaskPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/TaskSummary"
+            }
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri-reference"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ProblemCode"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "code": {
+                  "$ref": "#/components/schemas/FieldErrorCode"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "field",
+                "code",
+                "message"
+              ]
+            }
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "code",
+          "request_id"
+        ]
+      },
+      "ProblemCode": {
+        "type": "string",
+        "description": "Gépileg stabil hibakód (a `Problem.code` értéke). A HTTP-státuszhoz tartozó kódok a megfelelő válasz `x-nexora-codes` listájában vannak; a `method_not_allowed` (405, `Allow` fejléccel) útvonalonként érvényes, a metódusok az OPTIONS válaszban láthatók.",
+        "enum": [
+          "invalid_request",
+          "invalid_cursor",
+          "invalid_id",
+          "invalid_idempotency_key",
+          "invalid_precondition",
+          "authentication_required",
+          "invalid_token",
+          "insufficient_scope",
+          "origin_not_allowed",
+          "not_found",
+          "route_not_found",
+          "idempotency_conflict",
+          "resource_not_empty",
+          "last_project",
+          "blocked_by_conflict",
+          "stale_version",
+          "payload_too_large",
+          "unsupported_media_type",
+          "validation_failed",
+          "precondition_required",
+          "rate_limited",
+          "internal_error",
+          "service_unavailable",
+          "method_not_allowed"
+        ]
+      },
+      "FieldErrorCode": {
+        "type": "string",
+        "description": "Az `errors[].code` értéke (422 `validation_failed`). Lekérdezési paramétereknél: `unknown_parameter`, `duplicate_parameter`, `invalid_range`, `invalid_value`; törzsmezőknél a többi. A `$` mező a törzs egészére vonatkozik (`invalid_type`, `empty_patch`).",
+        "enum": [
+          "required",
+          "invalid_type",
+          "invalid_value",
+          "too_short",
+          "too_long",
+          "null_not_allowed",
+          "unknown_field",
+          "read_only",
+          "empty_patch",
+          "requires_due_date",
+          "invalid_reference",
+          "out_of_range",
+          "unknown_parameter",
+          "duplicate_parameter",
+          "invalid_range"
+        ]
+      }
+    },
+    "responses": {
+      "Problem400": {
+        "description": "Értelmezhetetlen kérés. Kódok: `invalid_request` (hibás kérés), `invalid_cursor`, `invalid_id`, `invalid_idempotency_key` (hiányzó vagy szabálytalan Idempotency-Key a POST-nál), `invalid_precondition` (az If-Match nem pontosan egy idézett, erős `\"<fajta>-v1-<n>\"` tag; `*`, `W/` és lista tilos).",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:nexora:problem:invalid-precondition",
+              "title": "Érvénytelen előfeltétel",
+              "status": 400,
+              "detail": "Az If-Match pontosan egy idézett, erős ETag lehet.",
+              "code": "invalid_precondition",
+              "request_id": "demo-precondition-1"
+            }
+          }
+        },
+        "x-nexora-codes": [
+          "invalid_request",
+          "invalid_cursor",
+          "invalid_id",
+          "invalid_idempotency_key",
+          "invalid_precondition"
+        ]
+      },
+      "Problem401": {
+        "description": "Hiányzó, érvénytelen, lejárt vagy visszavont hitelesítés.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          },
+          "WWW-Authenticate": {
+            "description": "Bearer challenge.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "x-nexora-codes": [
+          "authentication_required",
+          "invalid_token"
+        ]
+      },
+      "Problem403": {
+        "description": "A szükséges scope vagy fiókszintű műveleti jogosultság hiányzik.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "x-nexora-codes": [
+          "insufficient_scope",
+          "origin_not_allowed"
+        ]
+      },
+      "Problem422": {
+        "description": "A kérelem mezői vagy szűrői érvénytelenek.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "x-nexora-codes": [
+          "validation_failed"
+        ]
+      },
+      "Problem429": {
+        "description": "Túl sok kérés.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          },
+          "Retry-After": {
+            "description": "Ismétlésig hátralevő másodpercek.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "x-nexora-codes": [
+          "rate_limited"
+        ]
+      },
+      "Problem500": {
+        "description": "Nem várt szerverhiba.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "x-nexora-codes": [
+          "internal_error"
+        ]
+      },
+      "Problem503": {
+        "description": "Átmeneti kiszolgálási hiba.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          },
+          "Retry-After": {
+            "description": "Ismétlésig hátralevő másodpercek.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "x-nexora-codes": [
+          "service_unavailable"
+        ]
+      },
+      "HeadersOnly400": {
+        "description": "Értelmezhetetlen kérés, érvénytelen kurzor, tag vagy idempotenciakulcs.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        }
+      },
+      "HeadersOnly401": {
+        "description": "Hiányzó, érvénytelen, lejárt vagy visszavont hitelesítés.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          },
+          "WWW-Authenticate": {
+            "description": "Bearer challenge.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "HeadersOnly403": {
+        "description": "A szükséges scope vagy fiókszintű műveleti jogosultság hiányzik.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        }
+      },
+      "HeadersOnly422": {
+        "description": "A kérelem mezői vagy szűrői érvénytelenek.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        }
+      },
+      "HeadersOnly429": {
+        "description": "Túl sok kérés.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          },
+          "Retry-After": {
+            "description": "Ismétlésig hátralevő másodpercek.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "HeadersOnly500": {
+        "description": "Nem várt szerverhiba.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        }
+      },
+      "HeadersOnly503": {
+        "description": "Átmeneti kiszolgálási hiba.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          },
+          "Retry-After": {
+            "description": "Ismétlésig hátralevő másodpercek.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "Problem404": {
+        "description": "Nincs elérhető erőforrás ezen az azonosítón. Ide tartozik az is, ha a hívó számára nem látható (idegen, törölt vagy a token projektlistáján kívüli) projektre hivatkozik a `project_id`, valamint az ismeretlen útvonal (`route_not_found`).",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "x-nexora-codes": [
+          "not_found",
+          "route_not_found"
+        ]
+      },
+      "Problem409": {
+        "description": "Domain- vagy idempotenciaütközés; az írás nem történt meg. Kódok: `idempotency_conflict` (ugyanaz a kulcs más tartalommal), `resource_not_empty` (a projektben vagy feladatban élő gyerek van), `last_project` (az utolsó élő projekt nem törölhető), `blocked_by_conflict` (kizárólag ugyanahhoz az erőforráshoz tartozó, már nyitott asztali szinkronütközés; testvér, szülő vagy gyerek ütközése nem blokkol).",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:nexora:problem:blocked-by-conflict",
+              "title": "Feloldatlan szinkronütközés",
+              "status": 409,
+              "detail": "Az erőforráshoz feloldatlan asztali szinkronütközés tartozik. Oldd fel az alkalmazásban.",
+              "code": "blocked_by_conflict",
+              "request_id": "demo-conflict-1"
+            }
+          }
+        },
+        "x-nexora-codes": [
+          "idempotency_conflict",
+          "resource_not_empty",
+          "last_project",
+          "blocked_by_conflict"
+        ]
+      },
+      "Problem413": {
+        "description": "A bejövő body meghaladja a 64 KiB-ot (`payload_too_large`).",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "x-nexora-codes": [
+          "payload_too_large"
+        ]
+      },
+      "Problem415": {
+        "description": "Nem támogatott bejövő Content-Type (`unsupported_media_type`); csak `application/json`.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "x-nexora-codes": [
+          "unsupported_media_type"
+        ]
+      },
+      "HeadersOnly404": {
+        "description": "Nincs elérhető erőforrás ezen az azonosítón.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        }
+      },
+      "Problem412": {
+        "description": "Az If-Match tag elavult vagy másfajta erőforráshoz tartozik (`stale_version`). Az írás nem történt meg, és az API soha nem hoz létre szinkronütközést: olvasd ki újra az erőforrást (GET vagy HEAD) az aktuális ETag-ért.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:nexora:problem:stale-version",
+              "title": "Elavult verzió",
+              "status": 412,
+              "detail": "Olvasd ki újra az aktuális feladatot.",
+              "code": "stale_version",
+              "request_id": "demo-stale-1"
+            }
+          }
+        },
+        "x-nexora-codes": [
+          "stale_version"
+        ]
+      },
+      "Problem428": {
+        "description": "A kötelező If-Match fejléc hiányzik (`precondition_required`).",
+        "headers": {
+          "X-Request-ID": {
+            "description": "A kiszolgáló által visszaadott, naplóban kereshető azonosító.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "description": "Nincs megosztott vagy tartós klienscache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "x-nexora-codes": [
+          "precondition_required"
+        ]
+      }
+    }
+  }
+}
