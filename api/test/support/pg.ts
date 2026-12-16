@@ -46,6 +46,11 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   await boot.query(`alter role nexora_api login password '${API_ROLE_PASSWORD}'`);
   const api = new pg.Pool({ database: name, user: 'nexora_api', password: API_ROLE_PASSWORD, max: 4 });
 
+  // An idle pooled connection that the server terminates (the forced DROP DATABASE below, or a CI runner under load) emits 'error' on
+  // the pool; unhandled, that surfaces as an uncaught exception that fails an otherwise green file. Teardown noise only: every
+  // query that matters is awaited and fails its own test.
+  for (const pool of [boot, admin, api]) pool.on('error', () => {});
+
   return {
     name,
     admin,
