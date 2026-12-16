@@ -1,0 +1,336 @@
+{
+  "measured_at": "2026-12-16T16:03:05.687Z",
+  "chromium": "158.0.8127.88",
+  "app": {
+    "name": "flutter_web",
+    "url": "http://127.0.0.1:39821/",
+    "load": {
+      "median_ms_heading_in_ax": 935,
+      "median_ms_rows_ready": 1135,
+      "bytes": 2835081,
+      "requests": 9,
+      "hosts": {
+        "127.0.0.1:39821": 9
+      },
+      "runs": [
+        {
+          "ms_heading_in_ax": 954,
+          "ms_rows_ready": 1135,
+          "bytes": 2835081,
+          "requests": 9,
+          "hosts": {
+            "127.0.0.1:39821": 9
+          }
+        },
+        {
+          "ms_heading_in_ax": 912,
+          "ms_rows_ready": 1096,
+          "bytes": 2835081,
+          "requests": 9,
+          "hosts": {
+            "127.0.0.1:39821": 9
+          }
+        },
+        {
+          "ms_heading_in_ax": 945,
+          "ms_rows_ready": 1142,
+          "bytes": 2835081,
+          "requests": 9,
+          "hosts": {
+            "127.0.0.1:39821": 9
+          }
+        },
+        {
+          "ms_heading_in_ax": 935,
+          "ms_rows_ready": 1137,
+          "bytes": 2835081,
+          "requests": 9,
+          "hosts": {
+            "127.0.0.1:39821": 9
+          }
+        },
+        {
+          "ms_heading_in_ax": 902,
+          "ms_rows_ready": 1081,
+          "bytes": 2835081,
+          "requests": 9,
+          "hosts": {
+            "127.0.0.1:39821": 9
+          }
+        }
+      ]
+    },
+    "load_throttled": {
+      "median_ms_heading_in_ax": 16587,
+      "median_ms_rows_ready": 17229,
+      "bytes": 2835081,
+      "requests": 9,
+      "hosts": {
+        "127.0.0.1:39821": 9
+      },
+      "runs": [
+        {
+          "ms_heading_in_ax": 16531,
+          "ms_rows_ready": 17172,
+          "bytes": 2835081,
+          "requests": 9,
+          "hosts": {
+            "127.0.0.1:39821": 9
+          }
+        },
+        {
+          "ms_heading_in_ax": 16622,
+          "ms_rows_ready": 17259,
+          "bytes": 2835081,
+          "requests": 9,
+          "hosts": {
+            "127.0.0.1:39821": 9
+          }
+        },
+        {
+          "ms_heading_in_ax": 16552,
+          "ms_rows_ready": 17268,
+          "bytes": 2835081,
+          "requests": 9,
+          "hosts": {
+            "127.0.0.1:39821": 9
+          }
+        },
+        {
+          "ms_heading_in_ax": 16619,
+          "ms_rows_ready": 17229,
+          "bytes": 2835081,
+          "requests": 9,
+          "hosts": {
+            "127.0.0.1:39821": 9
+          }
+        },
+        {
+          "ms_heading_in_ax": 16587,
+          "ms_rows_ready": 17206,
+          "bytes": 2835081,
+          "requests": 9,
+          "hosts": {
+            "127.0.0.1:39821": 9
+          }
+        }
+      ]
+    },
+    "view1_ax": {
+      "roles": {
+        "RootWebArea": 1,
+        "generic": 11,
+        "group": 3,
+        "heading": 1,
+        "button": 7,
+        "table": 1,
+        "StaticText": 40,
+        "row": 9,
+        "InlineTextBox": 40,
+        "columnheader": 4,
+        "cell": 32
+      },
+      "unnamed_interactive": [],
+      "comboboxes": [],
+      "headings": [
+        "heading: Nekem kiosztva"
+      ],
+      "has_table": true,
+      "has_columnheader": true,
+      "has_rowheader": false
+    },
+    "view1_tab_sequence": [
+      "button: Nekem kiosztva",
+      "button: Projektjogok",
+      "button: Frissítés",
+      "cell: Állapot: Ajánlatkérés: irodaszer Nyitott",
+      "cell: Állapot: Szállítói szerződés átnézése Nyitott",
+      "cell: Állapot: Leltár előkészítése Nyitott",
+      "cell: Állapot: Leltár előkészítése Nyitott",
+      "cell: Állapot: Árajánlatok összevetése Nyitott",
+      "cell: Állapot: Selejtezési lista Nyitott",
+      "cell: Állapot: Selejtezési lista Nyitott",
+      "cell: Állapot: Polccímkék cseréje Nyitott",
+      "button: Következő mentés: elavult",
+      "button: Következő mentés: elveszett válasz",
+      "button: Szerver: Éva jogának visszavonása (Beszerzés)",
+      "button: Alaphelyzet",
+      "(semmi)"
+    ],
+    "view2_ax": {
+      "roles": {
+        "RootWebArea": 1,
+        "generic": 14,
+        "group": 3,
+        "heading": 1,
+        "table": 1,
+        "button": 12,
+        "StaticText": 25,
+        "row": 4,
+        "InlineTextBox": 25,
+        "columnheader": 4,
+        "cell": 12
+      },
+      "unnamed_interactive": [],
+      "comboboxes": [],
+      "headings": [
+        "heading: Projektjogok – Beszerzés"
+      ],
+      "has_table": true,
+      "has_columnheader": true,
+      "has_rowheader": false
+    },
+    "view2_tab_sequence": [
+      "cell: Jog: Anna Szerkesztő",
+      "cell: Jog: Anna Szerkesztő",
+      "cell: Jog: Éva Szerkesztő",
+      "button: Visszavonás: Éva",
+      "cell: Jog: Dani Megtekintő",
+      "button: Visszavonás: Dani",
+      "button: Bence",
+      "button: Megtekintő",
+      "button: Megtekintő",
+      "button: Megtekintő",
+      "button: Következő mentés: elveszett válasz",
+      "button: Szerver: Éva jogának visszavonása (Beszerzés)",
+      "button: Alaphelyzet",
+      "(semmi)",
+      "generic: ",
+      "button: Nekem kiosztva"
+    ],
+    "K1": {
+      "result": {
+        "strategy": "Enter, ArrowDown xN, Enter",
+        "reached": true,
+        "tabs": 5,
+        "focused": "cell: Állapot: Szállítói szerződés átnézése Nyitott",
+        "keys_after_focus": 5,
+        "total_keys": 10,
+        "success": true,
+        "saves_triggered": 1,
+        "announcements": [
+          "Mentés folyamatban: Szállítói szerződés átnézése",
+          "Mentve: Szállítói szerződés átnézése – Kész"
+        ]
+      },
+      "tried": [
+        {
+          "strategy": "ArrowDown xN (érték azonnal vált)",
+          "reached": true,
+          "tabs": 5,
+          "focused": "cell: Állapot: Szállítói szerződés átnézése Nyitott",
+          "keys_after_focus": 3,
+          "total_keys": 8,
+          "success": false,
+          "saves_triggered": 0,
+          "announcements": []
+        },
+        {
+          "strategy": "Enter, ArrowDown xN, Enter",
+          "reached": true,
+          "tabs": 5,
+          "focused": "cell: Állapot: Szállítói szerződés átnézése Nyitott",
+          "keys_after_focus": 5,
+          "total_keys": 10,
+          "success": true,
+          "saves_triggered": 1,
+          "announcements": [
+            "Mentés folyamatban: Szállítói szerződés átnézése",
+            "Mentve: Szállítói szerződés átnézése – Kész"
+          ]
+        }
+      ]
+    },
+    "K2": {
+      "result": {
+        "strategy": "Space, ArrowDown xN, Enter",
+        "reached": true,
+        "tabs": 5,
+        "focused": "cell: Jog: Dani Megtekintő",
+        "keys_after_focus": 3,
+        "total_keys": 8,
+        "success": true,
+        "saves_triggered": 1,
+        "announcements": [
+          "Mentés folyamatban: Dani",
+          "Mentve: Dani – Szerkesztő"
+        ]
+      },
+      "tried": [
+        {
+          "strategy": "ArrowDown xN (érték azonnal vált)",
+          "reached": true,
+          "tabs": 6,
+          "focused": "button: Visszavonás: Dani",
+          "keys_after_focus": 1,
+          "total_keys": 7,
+          "success": false,
+          "saves_triggered": 0,
+          "announcements": []
+        },
+        {
+          "strategy": "Enter, ArrowDown xN, Enter",
+          "reached": true,
+          "tabs": 6,
+          "focused": "button: Visszavonás: Dani",
+          "keys_after_focus": 3,
+          "total_keys": 9,
+          "success": false,
+          "saves_triggered": 0,
+          "announcements": []
+        },
+        {
+          "strategy": "Space, ArrowDown xN, Enter",
+          "reached": true,
+          "tabs": 5,
+          "focused": "cell: Jog: Dani Megtekintő",
+          "keys_after_focus": 3,
+          "total_keys": 8,
+          "success": true,
+          "saves_triggered": 1,
+          "announcements": [
+            "Mentés folyamatban: Dani",
+            "Mentve: Dani – Szerkesztő"
+          ]
+        }
+      ]
+    },
+    "K3": {
+      "tabs_to_trigger": null,
+      "dialog": [
+        "alertdialog: "
+      ],
+      "dialog_text_in_ax": false,
+      "focus_in_dialog": "button: Mégse",
+      "keys_inside_dialog": 2,
+      "success": false,
+      "focus_after": "heading: Projektjogok – Beszerzés"
+    },
+    "K4": {
+      "tabs_to_trigger": 2,
+      "dialog": [
+        "alertdialog: "
+      ],
+      "dialog_text_in_ax": true,
+      "focus_in_dialog": "button: Mégse",
+      "focus_after_escape": "button: Visszavonás: Anna",
+      "focus_returned_to_trigger": true
+    },
+    "announcements": {
+      "sequence": [
+        "Próba: Következő mentés: elavult",
+        "Mentés folyamatban: Ajánlatkérés: irodaszer",
+        "Ütközés: valaki közben módosította (Ajánlatkérés: irodaszer). Az aktuális adatot betöltöttük, nézd át és mentsd újra.",
+        "Próba: Következő mentés: elveszett válasz",
+        "Mentés folyamatban: Ajánlatkérés: irodaszer",
+        "Nem tudjuk, mentődött-e: Ajánlatkérés: irodaszer. Újrapróbálás ugyanazzal az azonosítóval…",
+        "Mentve: Ajánlatkérés: irodaszer – Kész",
+        "Próba: Szerver: Éva jogának visszavonása (Beszerzés)",
+        "Ehhez a projekthez már nincs hozzáférésed. A sorait eltávolítottuk."
+      ],
+      "beszerzes_nodes_before": 15,
+      "after_server_revoke_before_check": 17,
+      "after_next_check": 2
+    }
+  }
+}

@@ -1,0 +1,11 @@
+body { font-family: system-ui, sans-serif; margin: 1.5rem; color: #1b1d22; }
+nav ul { display: flex; gap: 1rem; list-style: none; padding: 0; }
+a[aria-current="page"] { font-weight: 700; }
+table { border-collapse: collapse; margin: 1rem 0; }
+th, td { border-bottom: 1px solid #ccd; padding: .4rem .8rem; text-align: left; }
+caption { text-align: left; color: #555; }
+:focus-visible { outline: 3px solid #2357d9; outline-offset: 2px; }
+.status { min-height: 1.5em; font-weight: 600; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+fieldset { margin-top: 2rem; display: flex; gap: .5rem; flex-wrap: wrap; }
+form { display: flex; gap: .5rem; align-items: center; }
