@@ -319,12 +319,21 @@ void main() {
         final (h, _) = await _pump(tester);
         await _openDialogFrom(tester, 'plan1');
         final before = count(h);
+        final error = find.byKey(const ValueKey('create-title-error'));
+        expect(error, findsNothing);
         await _enterInTitle(tester);
+        expect(error, findsOneWidget);
+        expect(find.text(AppStrings.titleRequired), findsOneWidget);
         await tester.enterText(_titleField, '   ');
         await _enterInTitle(tester);
+        expect(error, findsOneWidget);
         expect(count(h), before);
         expect(find.text(AppStrings.newSubtaskTitle), findsOneWidget);
         expect(_hasFocus(tester, _titleField), isTrue);
+        await tester.enterText(_titleField, 'Valid title');
+        await tester.pumpAndSettle();
+        expect(error, findsNothing);
+        expect(count(h), before);
       },
     );
 

@@ -107,18 +107,13 @@ class _CreateTaskDialogState extends State<CreateTaskDialog> {
     super.dispose();
   }
 
-  /// Enter in the subtask Title: creates only with a chosen parent and a
-  /// non-empty title (the Create button still reports an empty title).
-  void _submitFromTitle() {
-    if (_title.text.trim().isEmpty) {
-      _titleFocus.requestFocus();
-      return;
-    }
-    _submit();
-  }
-
   Future<void> _submit() async {
     if (_busy || (_isSubtask && _parentId == null)) {
+      return;
+    }
+    if (_isSubtask && _title.text.trim().isEmpty) {
+      setState(() => _error = AppStrings.titleRequired);
+      _titleFocus.requestFocus();
       return;
     }
     setState(() {
@@ -203,9 +198,13 @@ class _CreateTaskDialogState extends State<CreateTaskDialog> {
               inputFormatters: [
                 FilteringTextInputFormatter.singleLineFormatter,
               ],
-              // One line: Enter creates the subtask, once, when a parent is
-              // chosen and the title is not empty; an empty title creates nothing.
-              onSubmitted: (_) => _submitFromTitle(),
+              onChanged: (value) {
+                if (_error == AppStrings.titleRequired &&
+                    value.trim().isNotEmpty) {
+                  setState(() => _error = null);
+                }
+              },
+              onSubmitted: (_) => _submit(),
               style: NexoraText.body.copyWith(color: c.text1),
               decoration: const InputDecoration(
                 isCollapsed: true,
