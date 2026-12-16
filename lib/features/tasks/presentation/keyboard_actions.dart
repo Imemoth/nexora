@@ -107,7 +107,8 @@ final class TaskCommands {
       TaskCommand.expand ||
       TaskCommand.collapse ||
       TaskCommand.focusTitle => !typingInSearch,
-      TaskCommand.newSubtask => _subtaskTarget() != null,
+      TaskCommand.newSubtask =>
+        _subtaskTarget() != null || _subtaskProject() != null,
     };
   }
 
@@ -139,6 +140,13 @@ final class TaskCommands {
               parentTitle: target.title,
             ),
           );
+        } else {
+          // No usable selected parent: the dialog lets the user choose one from
+          // the current project.
+          final projectId = _subtaskProject();
+          if (projectId != null) {
+            unawaited(_openCreate(context, subtaskProjectId: projectId));
+          }
         }
       case TaskCommand.saveDraft:
         if (notifier.state.draft?.isDirty ?? false) {
@@ -147,17 +155,17 @@ final class TaskCommands {
     }
   }
 
-  /// Focuses the search field. The Dashboard has none, so Ctrl+F leaves it for
+  /// Focuses the search field. The overviews (Dashboard, Projects) have none, so Ctrl+F leaves them for
   /// the All view (through the unsaved-change gate like any navigation) and
   /// focuses search once that list is built. If the gate opens instead, focus
   /// stays with the decision.
   void _focusSearch() {
-    if (notifier.state.selection is! DashboardSelection) {
+    if (!notifier.state.selection.isOverview) {
       focus.search.requestFocus();
       return;
     }
     notifier.selectView(SmartView.all);
-    if (notifier.state.selection is DashboardSelection) {
+    if (notifier.state.selection.isOverview) {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback(
@@ -296,16 +304,30 @@ final class TaskCommands {
     return (id: task.id, title: task.title);
   }
 
+  /// The project whose tasks may be chosen as the parent when nothing usable is
+  /// selected: the open project, else the project of the selected task.
+  String? _subtaskProject() {
+    final state = notifier.state;
+    final selection = state.selection;
+    if (selection is ProjectSelection) {
+      return selection.projectId;
+    }
+    final id = state.selectedTaskId;
+    return id == null ? null : state.tasks[id]?.projectId;
+  }
+
   /// Opens the create dialog. Focus rules are in [openCreateTask].
   Future<void> _openCreate(
     BuildContext context, {
     String? parentId,
     String? parentTitle,
+    String? subtaskProjectId,
   }) => openCreateTask(
     context,
     notifier,
     parentId: parentId,
     parentTitle: parentTitle,
+    subtaskProjectId: subtaskProjectId,
   );
 }
 
@@ -337,6 +359,7 @@ Future<void> openCreateTask(
   TasksNotifier notifier, {
   String? parentId,
   String? parentTitle,
+  String? subtaskProjectId,
 }) async {
   final previous = FocusManager.instance.primaryFocus;
   final created = await showCreateTaskDialog(
@@ -344,6 +367,7 @@ Future<void> openCreateTask(
     notifier,
     parentId: parentId,
     parentTitle: parentTitle,
+    subtaskProjectId: subtaskProjectId,
   );
   if (!context.mounted) {
     return;

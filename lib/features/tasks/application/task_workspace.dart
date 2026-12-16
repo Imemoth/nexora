@@ -15,6 +15,7 @@ import 'package:nexora/features/tasks/domain/task_priority.dart';
 import 'package:nexora/features/tasks/domain/task_search.dart';
 import 'package:nexora/features/tasks/domain/task_status.dart';
 import 'package:nexora/features/tasks/domain/task_validation.dart';
+import 'package:nexora/features/tasks/domain/trash_entry.dart';
 
 import 'edit_draft.dart';
 import 'nav_selection.dart';
@@ -258,6 +259,10 @@ final class TaskWorkspace {
 
   void requestSelectProject(String projectId) {
     _request(TransitionSelectProject(projectId));
+  }
+
+  void requestSelectProjects() {
+    _request(const TransitionSelectProjects());
   }
 
   void requestSelectDashboard() {
@@ -639,6 +644,182 @@ final class TaskWorkspace {
     return Ok(doomed);
   }
 
+  // ------------------------------------------------------------ the Trash
+
+  /// Moves [taskId] with its subtree to the Trash in one repository transaction
+  /// (ADR 0005). Same guards and the same effect on the live state as a delete,
+  /// but the rows are kept and can be restored.
+  ///
+  /// Refused while a save, create or gate decision runs, or while the gate is
+  /// open. A failure changes nothing. Deleting the selected task (or an
+  /// ancestor of it) drops the selection and its draft: it can be restored from the Trash.
+  Future<Result<List<String>, WorkspaceError>> trashTask(String taskId) async {
+    final busy = _deleteBlocked();
+    if (busy != null) {
+      return Err(busy);
+    }
+    final store = repository;
+    if (store is TrashStore && !(store as TrashStore).trashAvailable) {
+      return const Err(WorkspaceError.trashUnavailable);
+    }
+    if (store is! TrashStore || !_state.tasks.containsKey(taskId)) {
+      return const Err(WorkspaceError.trashFailed);
+    }
+    final doomed = subtreeOf(taskId);
+    _transitioning = true;
+    try {
+      await (store as TrashStore).trashTaskTree(taskId);
+    } on RepositoryException {
+      return const Err(WorkspaceError.trashFailed);
+    } finally {
+      _transitioning = false;
+      _drainQueuedRefresh();
+    }
+    final gone = doomed.toSet();
+    final tasks = {..._state.tasks}..removeWhere((id, _) => gone.contains(id));
+    final selected = _state.selectedTaskId;
+    final dropSelection = selected != null && gone.contains(selected);
+    _publish(
+      _state.copyWith(
+        tasks: tasks,
+        expandedTaskIds: {..._state.expandedTaskIds}..removeAll(gone),
+        clearSelectedTask: dropSelection,
+        clearDraft: dropSelection,
+        clearError: true,
+      ),
+    );
+    return Ok(doomed);
+  }
+
+  /// Moves [projectId] with all its tasks to the Trash. The last project cannot be
+  /// deleted. Unsaved edits of a task in the project are not discarded
+  /// silently: the delete is refused until they are saved or reverted.
+  Future<Result<List<String>, WorkspaceError>> trashProject(
+    String projectId,
+  ) async {
+    final busy = _deleteBlocked();
+    if (busy != null) {
+      return Err(busy);
+    }
+    if (_state.projects.length <= 1) {
+      return const Err(WorkspaceError.lastProject);
+    }
+    final store = repository;
+    if (store is TrashStore && !(store as TrashStore).trashAvailable) {
+      return const Err(WorkspaceError.trashUnavailable);
+    }
+    if (store is! TrashStore ||
+        !_state.projects.any((p) => p.id == projectId)) {
+      return const Err(WorkspaceError.trashFailed);
+    }
+    final doomed = projectDeletionOrder(_state.tasks, projectId);
+    final draft = _state.draft;
+    if (draft != null && draft.isDirty && doomed.contains(draft.taskId)) {
+      return const Err(WorkspaceError.unsavedChangesPending);
+    }
+    _transitioning = true;
+    try {
+      await (store as TrashStore).trashProjectTree(projectId);
+    } on RepositoryException {
+      return const Err(WorkspaceError.trashFailed);
+    } finally {
+      _transitioning = false;
+      _drainQueuedRefresh();
+    }
+    final gone = doomed.toSet();
+    final tasks = {..._state.tasks}..removeWhere((id, _) => gone.contains(id));
+    final projects = [
+      for (final p in _state.projects)
+        if (p.id != projectId) p,
+    ];
+    final selected = _state.selectedTaskId;
+    final dropSelection = selected != null && gone.contains(selected);
+    final selection = _state.selection;
+    _publish(
+      _state.copyWith(
+        projects: projects,
+        tasks: tasks,
+        expandedTaskIds: {..._state.expandedTaskIds}..removeAll(gone),
+        selection:
+            selection is ProjectSelection && selection.projectId == projectId
+            ? ProjectSelection(projects.first.id)
+            : selection,
+        clearSelectedTask: dropSelection,
+        clearDraft: dropSelection,
+        clearError: true,
+      ),
+    );
+    return Ok(doomed);
+  }
+
+  /// Whether moving items to the Trash is possible now (the repository has the
+  /// capability and, when signed in, the server supports it).
+  bool get trashAvailable {
+    final store = repository;
+    return store is TrashStore && (store as TrashStore).trashAvailable;
+  }
+
+  /// The entries of the Trash, newest first. Empty without the capability.
+  Future<List<TrashEntry>> loadTrash() async {
+    final store = repository;
+    if (store is! TrashStore) {
+      return const [];
+    }
+    return (store as TrashStore).loadTrash();
+  }
+
+  /// Restores a Trash entry (the whole action it was trashed in) and reloads.
+  Future<Result<void, WorkspaceError>> restoreTrashEntry(
+    TrashEntry entry,
+  ) async {
+    final busy = _deleteBlocked();
+    if (busy != null) {
+      return Err(busy);
+    }
+    final store = repository;
+    if (store is! TrashStore) {
+      return const Err(WorkspaceError.trashFailed);
+    }
+    _transitioning = true;
+    try {
+      await (store as TrashStore).restoreTrashEntry(entry.kind, entry.id);
+    } on RepositoryException {
+      return const Err(WorkspaceError.trashFailed);
+    } finally {
+      _transitioning = false;
+      _drainQueuedRefresh();
+    }
+    await refresh();
+    return const Ok(null);
+  }
+
+  /// Deletes a Trash entry for good (the permanent tombstone). Offered only
+  /// from the Trash, after a separate confirmation.
+  Future<Result<void, WorkspaceError>> purgeTrashEntry(TrashEntry entry) async {
+    final busy = _deleteBlocked();
+    if (busy != null) {
+      return Err(busy);
+    }
+    final store = repository;
+    if (store is! TreeDeleter) {
+      return const Err(WorkspaceError.deleteFailed);
+    }
+    _transitioning = true;
+    try {
+      if (entry.kind == TrashKind.project) {
+        await (store as TreeDeleter).softDeleteProjectTree(entry.id);
+      } else {
+        await (store as TreeDeleter).softDeleteTaskTree(entry.id);
+      }
+    } on RepositoryException {
+      return const Err(WorkspaceError.deleteFailed);
+    } finally {
+      _transitioning = false;
+      _drainQueuedRefresh();
+    }
+    return const Ok(null);
+  }
+
   WorkspaceError? _deleteBlocked() {
     if (_state.pending != null) {
       return WorkspaceError.unsavedChangesPending;
@@ -712,7 +893,7 @@ final class TaskWorkspace {
         ProjectSelection(projectId),
         _state.searchQuery,
       ),
-      TransitionSelectDashboard() => true,
+      TransitionSelectDashboard() || TransitionSelectProjects() => true,
       TransitionSearch(:final query) => _wouldHide(
         draft.taskId,
         _state.selection,
@@ -745,6 +926,8 @@ final class TaskWorkspace {
         _publish(_withFilter(selection: ProjectSelection(projectId)));
       case TransitionSelectDashboard():
         _publish(_withFilter(selection: const DashboardSelection()));
+      case TransitionSelectProjects():
+        _publish(_withFilter(selection: const ProjectsSelection()));
       case TransitionSelectTask(:final taskId):
         _publish(_selectingTask(taskId));
       case TransitionSearch(:final query):
@@ -974,7 +1157,7 @@ final class TaskWorkspace {
   /// * A parent that gains its first child later (a pulled or a new subtask) has
   ///   not been defaulted yet, so it opens to show it.
   WorkspaceState _withDefaultExpansion(WorkspaceState next) {
-    if (next.selection is DashboardSelection) {
+    if (next.selection.isOverview) {
       return next;
     }
     final fresh = <String>{

@@ -239,6 +239,8 @@ class _SignInDialogState extends State<_SignInDialog> {
                 labelText: AppStrings.emailLabel,
               ),
             ),
+            // Room for the Email focus frame, so it does not touch this label.
+            const SizedBox(height: 20),
             TextField(
               key: const ValueKey('sign-in-password'),
               controller: _password,

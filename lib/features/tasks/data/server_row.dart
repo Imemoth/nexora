@@ -24,6 +24,7 @@ Object? serverColumnValue(String field, Map<String, Object?> row) {
       return normalizeDueTime(value);
     case 'completed_at':
     case 'deleted_at':
+    case 'trashed_at':
       return normalizeServerTimestamp(value);
     default:
       return value;

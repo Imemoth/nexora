@@ -334,19 +334,28 @@ void main() {
       expect(_inDialog(AppStrings.newSubtaskTitle), findsOneWidget);
     });
 
-    testWidgets('Ctrl+Shift+N does nothing for an archived task', (
-      tester,
-    ) async {
-      final harness = await _harness();
-      await _pump(tester, harness);
-      harness.workspace.requestSelectTask('a');
-      harness.workspace.editDraft(status: TaskStatus.archived);
-      await tester.pumpAndSettle();
+    testWidgets(
+      'Ctrl+Shift+N with an archived task selected preselects no parent',
+      (tester) async {
+        final harness = await _harness();
+        await _pump(tester, harness);
+        harness.workspace.requestSelectTask('a');
+        harness.workspace.editDraft(status: TaskStatus.archived);
+        await tester.pumpAndSettle();
 
-      await _key(tester, LogicalKeyboardKey.keyN, control: true, shift: true);
+        await _key(tester, LogicalKeyboardKey.keyN, control: true, shift: true);
 
-      expect(_inDialog(AppStrings.newSubtaskTitle), findsNothing);
-    });
+        // The archived task cannot be the parent, so the dialog opens with the
+        // picker empty and the user chooses one.
+        expect(_inDialog(AppStrings.newSubtaskTitle), findsOneWidget);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const ValueKey('create-parent-value')))
+              .data,
+          AppStrings.parentSelectHint,
+        );
+      },
+    );
 
     testWidgets('Ctrl+S saves a dirty draft', (tester) async {
       final harness = await _harness();

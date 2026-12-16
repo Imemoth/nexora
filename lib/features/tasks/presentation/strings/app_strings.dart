@@ -11,6 +11,17 @@ import 'package:nexora/features/tasks/domain/task_status.dart';
 abstract final class AppStrings {
   static const appName = 'Nexora';
   static const projectsHeader = 'Projects';
+  static String projectCount(int n) => n == 1 ? '1 project' : '$n projects';
+  static const projectsOverviewEmpty = 'No projects yet';
+  static const collapseProjects = 'Collapse projects';
+  static const expandProjects = 'Expand projects';
+  static String openProjectLabel(
+    String name,
+    int total,
+    int done,
+    int overdue,
+  ) =>
+      '$name, ${taskCount(total)}, ${summaryLineDone(done)}, ${summaryLineOverdue(overdue)}';
   static const selectTaskPrompt = 'Select a task';
   static const noTasksHere = 'No tasks here yet';
   static const emptyProject = 'No tasks in this project yet';
@@ -23,6 +34,9 @@ abstract final class AppStrings {
       'The current search does not match it. The search stays until you clear it.';
   static const hiddenByStatus =
       'The status filter hides it. The filter stays until you change it.';
+  static const hiddenByArchived =
+      'It is archived. The list hides archived tasks unless you filter by Archived.';
+  static const revealShowArchived = 'Show archived';
   static const hiddenByCollapse = 'A collapsed parent contains it.';
   static const hiddenByView = 'It belongs to another project or view.';
   static String revealShowInProject(String project) =>
@@ -69,8 +83,10 @@ abstract final class AppStrings {
   static const resizeHint =
       'Drag, or use the left and right arrow keys. Home restores the default.';
   static const fieldParentTask = 'Parent task';
-  static const parentHelp =
-      'The subtask stays in the same project as its parent.';
+  static const parentSelectHint = 'Select a parent task';
+  static const parentSearchInProject = 'Search tasks in this project';
+  static const parentNoMatch = 'No matching task';
+  static const parentNone = 'This project has no task that can be a parent';
   static String parentChoiceSummary(List<String> path) => path.join(' › ');
   static const unsavedIndicator = 'Edited, not saved';
   static const saveAction = 'Save';
@@ -102,6 +118,10 @@ abstract final class AppStrings {
   static const errorDatabaseOpen =
       'Nexora could not open its local database. Close any other copy of Nexora and start it again. Your data has not been changed.';
   static const errorDeleteFailed = 'Could not delete. Nothing was changed.';
+  static const errorTrashFailed =
+      'Could not move or restore. Nothing was changed.';
+  static const errorTrashUnavailable =
+      'The Trash needs a newer server. Moving items there is switched off while you are signed in to this one.';
   static const errorLastProject = 'The last project cannot be deleted.';
   static const errorTaskDeletedElsewhere =
       'This task was deleted on another device, so it cannot be saved. Revert to leave it.';
@@ -243,6 +263,12 @@ abstract final class AppStrings {
         'You deleted this $what, but it was changed on another device.',
       'parent_has_live_children' =>
         'You deleted this $what, but another device added items inside it.',
+      'trash_delete_edited' || 'trash_parent_has_live_children' =>
+        'Moving this $what to the Trash was refused: it changed on another device meanwhile. It stays where it is.',
+      'trash_edit_deleted' =>
+        'This $what is already in the Trash or was deleted for good on another device.',
+      'trash_parent_deleted' =>
+        'This $what cannot be restored yet: its project or parent task is still in the Trash.',
       _ => 'This $what needs your decision.',
     };
   }
@@ -251,6 +277,7 @@ abstract final class AppStrings {
     switch (choice) {
       case 'useServer':
         return switch (kind) {
+          final k when k.startsWith('trash_') => 'Keep the server state',
           'edit_deleted' => 'Accept the deletion',
           'delete_edited' ||
           'parent_has_live_children' => 'Keep the item (server version)',
@@ -273,6 +300,7 @@ abstract final class AppStrings {
     switch (choice) {
       case 'useServer':
         return switch (kind) {
+          final k when k.startsWith('trash_') => 'This device takes the server state. Repeat the action afterwards if you still want it.',
           'edit_deleted' =>
             'The item stays deleted. Your changes are not applied.',
           'delete_edited' || 'parent_has_live_children' =>
@@ -303,6 +331,7 @@ abstract final class AppStrings {
     switch (choice) {
       case 'useServer':
         return switch (kind) {
+          final k when k.startsWith('trash_') => 'Your Trash action is discarded on this device and the server state is used.',
           'edit_deleted' =>
             'Your changes to this item will be discarded and it stays deleted.',
           'delete_edited' || 'parent_has_live_children' =>
@@ -363,23 +392,77 @@ abstract final class AppStrings {
   // Phase 5 (Midnight) strings.
   static const brandMark = 'N';
   static const deleteAction = 'Delete';
-  static const deleteTaskAction = 'Delete task';
-  static const deleteProjectAction = 'Delete project';
-  static const deleteTaskTitle = 'Delete task';
-  static const deleteProjectTitle = 'Delete project';
-  static const taskDeleted = 'Task deleted';
-  static const projectDeleted = 'Project deleted';
-  static const deleteUndone = 'This cannot be undone.';
+  static const deleteTaskAction = 'Move to Trash';
+  static const deleteProjectAction = 'Move to Trash';
+  static const moveToTrashAction = 'Move to Trash';
+  static const deleteTaskTitle = 'Move task to the Trash';
+  static const deleteProjectTitle = 'Move project to the Trash';
+  static const taskDeleted = 'Moved to the Trash';
+  static const projectDeleted = 'Moved to the Trash';
+  static const trashRecoverable = 'You can restore it from the Trash.';
   static String deleteTaskBody(int subtasks) => subtasks == 0
-      ? 'This task will be deleted. $deleteUndone'
+      ? 'This task will be moved to the Trash. $trashRecoverable'
       : subtasks == 1
-      ? 'This task and its 1 subtask will be deleted. $deleteUndone'
-      : 'This task and its $subtasks subtasks will be deleted. $deleteUndone';
+      ? 'This task and its 1 subtask will be moved to the Trash. $trashRecoverable'
+      : 'This task and its $subtasks subtasks will be moved to the Trash. $trashRecoverable';
   static String deleteProjectBody(int tasks) => tasks == 0
-      ? 'This project will be deleted. $deleteUndone'
+      ? 'This project will be moved to the Trash. $trashRecoverable'
       : tasks == 1
-      ? 'This project and its 1 task will be deleted. $deleteUndone'
-      : 'This project and its $tasks tasks will be deleted. $deleteUndone';
+      ? 'This project and its 1 task will be moved to the Trash. $trashRecoverable'
+      : 'This project and its $tasks tasks will be moved to the Trash. $trashRecoverable';
+
+  // The Trash (ADR 0005).
+  static const trashTitle = 'Trash';
+  static const trashOpen = 'Trash';
+  static String trashBackTo(String where) => 'Back to $where';
+  static const trashAllProjects = 'All projects';
+  static String trashOnlyProject(String name) => 'Only $name';
+  static const trashOpenTasks = 'Tasks Trash';
+  static const trashOpenProjects = 'Projects Trash';
+  static const projectsColProject = 'Project';
+  static const projectsColActive = 'Active';
+  static const projectsColDone = 'Done';
+  static const projectsColOverdue = 'Overdue';
+  static const projectsOverdueHeading = 'Overdue tasks in';
+  static String overdueInProject(int n) => '$n overdue';
+  static const sideActionsHeading = 'Actions';
+  static const trashTasksTab = 'Tasks';
+  static const trashProjectsTab = 'Projects';
+  static String trashTab(String name, int count) => '$name ($count)';
+  static const trashEmpty = 'The Trash is empty.';
+  static const trashEmptyTasks = 'No tasks in the Trash.';
+  static const trashEmptyProjects = 'No projects in the Trash.';
+  static const trashNote =
+      'Items stay here until you delete them for good. Nothing is emptied automatically.';
+  static const trashRestore = 'Restore';
+  static const trashDeleteForever = 'Delete for good';
+  static const trashRestored = 'Restored';
+  static const trashPurged = 'Deleted for good';
+  static const trashPurgeConfirm = 'Delete for good';
+  static String trashEntryMeta(int tasks, String? project) =>
+      switch ((tasks, project)) {
+        (_, final String p) when tasks > 1 => 'In $p · $tasks tasks',
+        (_, final String p) => 'In $p',
+        (final int n, _) => n == 1 ? '1 task' : '$n tasks',
+      };
+  static String trashBlocked(String name) => 'Restore "$name" first.';
+  static String trashPurgeTitle(String name) => 'Delete "$name" for good?';
+  static String trashPurgeBody(
+    int tasks,
+    bool isProject, {
+    required bool synced,
+  }) {
+    // Local-only workspaces have no other device to speak of.
+    final where = synced ? ' on all your devices' : '';
+    return isProject
+        ? (tasks == 0
+              ? 'This project will be deleted for good$where. This cannot be undone.'
+              : 'This project and its $tasks ${tasks == 1 ? 'task' : 'tasks'} will be deleted for good$where. This cannot be undone.')
+        : (tasks <= 1
+              ? 'This task will be deleted for good$where. This cannot be undone.'
+              : 'This task and its ${tasks - 1} ${tasks == 2 ? 'subtask' : 'subtasks'} will be deleted for good$where. This cannot be undone.');
+  }
+
   static const dashNoteToday = 'due today';
   static const dashNoteOverdue = 'need attention';
   static const dashNoteNext7 = 'coming up';
@@ -526,6 +609,8 @@ abstract final class AppStrings {
       WorkspaceError.unsavedChangesPending => errorGatePending,
       WorkspaceError.operationInProgress => errorOperationInProgress,
       WorkspaceError.deleteFailed => errorDeleteFailed,
+      WorkspaceError.trashFailed => errorTrashFailed,
+      WorkspaceError.trashUnavailable => errorTrashUnavailable,
       WorkspaceError.lastProject => errorLastProject,
       WorkspaceError.taskDeletedElsewhere => errorTaskDeletedElsewhere,
     };
@@ -543,6 +628,10 @@ abstract final class AppStrings {
   static String taskCount(int count) {
     return count == 1 ? '1 task' : '$count tasks';
   }
+
+  /// Header count while a status chip narrows the list: "2 of 11 tasks".
+  static String taskCountOf(int shown, int total) =>
+      '$shown of ${taskCount(total)}';
 
   static String progress(int done, int total) => '$done/$total';
 

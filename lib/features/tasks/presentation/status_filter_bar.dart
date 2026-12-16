@@ -7,12 +7,14 @@ import 'strings/app_strings.dart';
 import 'tasks_scope.dart';
 import 'theme/nexora_colors.dart';
 
-/// The statuses offered as filters, after "All". Archived has no chip.
+/// The statuses offered as filters, after "All". "All" leaves archived tasks
+/// out; Archived is its own filter, apart from Done.
 const _filterStatuses = [
   TaskStatus.open,
   TaskStatus.inProgress,
   TaskStatus.review,
   TaskStatus.done,
+  TaskStatus.archived,
 ];
 
 /// Filter chips: All, Open, In progress, Review, Done, each with its count.

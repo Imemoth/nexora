@@ -53,7 +53,8 @@ void main() {
       _textOf(tester, 'list-title'),
       AppStrings.smartViewLabel(SmartView.all),
     );
-    expect(_textOf(tester, 'list-count'), AppStrings.taskCount(12));
+    // 12 demo tasks, one archived: the default list hides archived tasks.
+    expect(_textOf(tester, 'list-count'), AppStrings.taskCount(11));
   });
 
   testWidgets('tapping Today updates the header, the count and the selection', (
@@ -88,7 +89,7 @@ void main() {
       );
     }
     final work = find.byKey(const ValueKey('nav-project-project-work'));
-    expect(find.descendant(of: work, matching: _text('5')), findsOneWidget);
+    expect(find.descendant(of: work, matching: _text('4')), findsOneWidget);
   });
 
   testWidgets('tapping a project shows its tasks', (tester) async {
@@ -102,7 +103,7 @@ void main() {
       'project-work',
     );
     expect(_textOf(tester, 'list-title'), 'Work');
-    expect(_textOf(tester, 'list-count'), AppStrings.taskCount(5));
+    expect(_textOf(tester, 'list-count'), AppStrings.taskCount(4));
   });
 
   testWidgets('tapping a row selects it and fills the details pane', (
@@ -124,13 +125,16 @@ void main() {
     expect(field.controller.text, 'Plan weekend groceries');
   });
 
-  testWidgets('details pane shows a prompt when nothing is selected', (
-    tester,
-  ) async {
-    await _pumpApp(tester);
+  testWidgets(
+    'with nothing selected the right panel offers New task and Trash',
+    (tester) async {
+      await _pumpApp(tester);
 
-    expect(_text(AppStrings.selectTaskPrompt), findsOneWidget);
-  });
+      expect(find.byKey(const ValueKey('new-task')), findsOneWidget);
+      expect(find.byKey(const ValueKey('trash-open-tasks')), findsOneWidget);
+      expect(_text(AppStrings.selectTaskPrompt), findsNothing);
+    },
+  );
 
   testWidgets('below 1100 px the details pane is not shown', (tester) async {
     await _pumpApp(tester, width: 800);

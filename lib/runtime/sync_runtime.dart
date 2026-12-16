@@ -432,11 +432,13 @@ final class SyncRuntime {
     // workspace never synchronizes, so it always can.
     bool dueTimeOk() =>
         userId == null || SyncStateStore(db).serverSupportsDueTime;
+    bool trashOk() => userId == null || SyncStateStore(db).serverSupportsTrash;
     final repository = SqliteTaskRepository(
       db,
       ownerId: ownerIdOf(db, ids),
       ids: ids,
       dueTimeSyncs: dueTimeOk,
+      trashSyncs: trashOk,
     );
     final workspace = TaskWorkspace(
       repository: repository,

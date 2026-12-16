@@ -14,6 +14,12 @@ enum WorkspaceError {
   /// A delete could not complete; nothing was changed.
   deleteFailed,
 
+  /// Moving to the Trash or restoring could not complete; nothing changed.
+  trashFailed,
+
+  /// The server of this account does not support the Trash yet.
+  trashUnavailable,
+
   /// The last project cannot be deleted.
   lastProject,
 

@@ -40,6 +40,22 @@ enum HiddenReason {
 
   /// A parent above it is collapsed.
   collapsedAncestor,
+
+  /// It is archived and the list shows no archived tasks (no status filter).
+  archivedHidden,
+}
+
+/// Task counts of one project, for the Projects overview.
+final class ProjectCounts {
+  const ProjectCounts({
+    required this.total,
+    required this.done,
+    required this.overdue,
+  });
+
+  final int total;
+  final int done;
+  final int overdue;
 }
 
 /// Immutable snapshot of everything the presentation shows.
@@ -149,6 +165,8 @@ final class WorkspaceState {
     }
     if (statusFilter != null && task.status != statusFilter) {
       reasons.add(HiddenReason.statusFiltered);
+    } else if (!statusShown(task.status, statusFilter)) {
+      reasons.add(HiddenReason.archivedHidden);
     }
     if (reasons.isEmpty) {
       reasons.add(HiddenReason.collapsedAncestor);
@@ -156,18 +174,54 @@ final class WorkspaceState {
     return reasons;
   }
 
-  /// Number of tasks in [selection], ignoring the search query.
+  /// Number of tasks in [selection], ignoring the search query. Archived tasks
+  /// are not counted: they are not in the list either.
   int countFor(NavSelection selection) {
     return tasks.values
-        .where((task) => inSelection(task, selection, today))
+        .where(
+          (task) =>
+              task.status != TaskStatus.archived &&
+              inSelection(task, selection, today),
+        )
         .length;
+  }
+
+  /// Counts for one project in the Projects overview: tasks that are not
+  /// archived, how many of those are done, and how many are overdue (open and
+  /// due before today). The same definitions as the list header.
+  ProjectCounts projectCounts(String projectId) {
+    var total = 0;
+    var done = 0;
+    var overdue = 0;
+    for (final task in tasks.values) {
+      if (task.projectId != projectId || task.status == TaskStatus.archived) {
+        continue;
+      }
+      total++;
+      if (task.status == TaskStatus.done) {
+        done++;
+      }
+      if (matchesSmartView(task, SmartView.overdue, today)) {
+        overdue++;
+      }
+    }
+    return ProjectCounts(total: total, done: done, overdue: overdue);
   }
 
   /// Number of tasks in the current selection that match the search query,
   /// including children hidden under collapsed parents.
   int get resultCount {
     return tasks.values
-        .where((task) => matchesFilter(task, selection, searchQuery, today))
+        .where(
+          (task) =>
+              statusShown(
+                task.status,
+                statusFilter == TaskStatus.archived
+                    ? TaskStatus.archived
+                    : null,
+              ) &&
+              matchesFilter(task, selection, searchQuery, today),
+        )
         .length;
   }
 
@@ -177,23 +231,36 @@ final class WorkspaceState {
       if (matchesFilter(task, selection, searchQuery, today)) task,
   ];
 
-  /// Number of scoped tasks with [status] (null: every status), for the filter
-  /// chips.
+  /// Number of scoped tasks with [status] (null: every status except
+  /// archived), for the filter chips.
   int statusCount(TaskStatus? status) {
-    final scoped = scopedTasks;
-    return status == null
-        ? scoped.length
-        : scoped.where((task) => task.status == status).length;
+    return scopedTasks.where((task) => statusShown(task.status, status)).length;
   }
 
-  /// Scoped tasks that are done.
-  int get doneCount =>
-      scopedTasks.where((task) => task.status == TaskStatus.done).length;
+  /// The tasks the list shows: the current selection, the search and the status
+  /// filter (archived tasks only under the Archived filter). The header counts
+  /// all come from this one set, so "1 task" never sits next to numbers that
+  /// belong to the whole project.
+  List<Task> get shownTasks => [
+    for (final task in tasks.values)
+      if (statusShown(task.status, statusFilter) &&
+          matchesFilter(task, selection, searchQuery, today))
+        task,
+  ];
 
-  /// Scoped tasks that are overdue (open and due before today).
-  int get overdueCount => scopedTasks
+  /// Shown tasks that are done.
+  int get doneCount =>
+      shownTasks.where((task) => task.status == TaskStatus.done).length;
+
+  /// Shown tasks that are overdue (open and due before today).
+  int get overdueCount => shownTasks
       .where((task) => matchesSmartView(task, SmartView.overdue, today))
       .length;
+
+  /// True when a status chip narrows the list below [resultCount] (a chip other
+  /// than All and Archived).
+  bool get statusNarrows =>
+      statusFilter != null && statusFilter != TaskStatus.archived;
 
   WorkspaceState copyWith({
     CalendarDate? today,

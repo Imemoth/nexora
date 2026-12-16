@@ -6,6 +6,7 @@ import 'package:nexora/features/tasks/application/task_workspace.dart';
 import 'package:nexora/features/tasks/application/workspace_error.dart';
 import 'package:nexora/features/tasks/application/workspace_state.dart';
 import 'package:nexora/features/tasks/application/workspace_transition.dart';
+import 'package:nexora/features/tasks/domain/trash_entry.dart';
 import 'package:nexora/features/tasks/domain/calendar_date.dart';
 import 'package:nexora/features/tasks/domain/due_time.dart';
 import 'package:nexora/features/tasks/domain/project.dart';
@@ -38,6 +39,8 @@ final class TasksNotifier extends ChangeNotifier {
       _workspace.requestSelectProject(projectId);
 
   void selectDashboard() => _workspace.requestSelectDashboard();
+
+  void selectProjects() => _workspace.requestSelectProjects();
 
   Future<Result<Project, WorkspaceError>> createProject(String name) =>
       _workspace.createProject(name);
@@ -158,6 +161,23 @@ final class TasksNotifier extends ChangeNotifier {
   Future<Result<List<String>, WorkspaceError>> deleteProject(
     String projectId,
   ) => _workspace.deleteProject(projectId);
+
+  // The Trash (ADR 0005).
+  bool get trashAvailable => _workspace.trashAvailable;
+
+  Future<Result<List<String>, WorkspaceError>> trashTask(String taskId) =>
+      _workspace.trashTask(taskId);
+
+  Future<Result<List<String>, WorkspaceError>> trashProject(String projectId) =>
+      _workspace.trashProject(projectId);
+
+  Future<List<TrashEntry>> loadTrash() => _workspace.loadTrash();
+
+  Future<Result<void, WorkspaceError>> restoreTrashEntry(TrashEntry entry) =>
+      _workspace.restoreTrashEntry(entry);
+
+  Future<Result<void, WorkspaceError>> purgeTrashEntry(TrashEntry entry) =>
+      _workspace.purgeTrashEntry(entry);
 
   Future<void> Function()? _signOutAction;
 

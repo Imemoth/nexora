@@ -20,7 +20,8 @@ $PS -d postgres -c "drop database if exists $DB" -c "create database $DB"
 sed '/^create role/d' tests/00_bootstrap_local.sql > /tmp/_boot_rb.sql
 roles=$($PS -d postgres -tAc "select 1 from pg_roles where rolname='anon'" || true); [[ "$roles" == "1" ]] || cp tests/00_bootstrap_local.sql /tmp/_boot_rb.sql
 $PS -d "$DB" -f /tmp/_boot_rb.sql >/dev/null
-for f in migrations/*.sql; do case "$f" in *_nexora_sync_resolve_revoke.sql|*_nexora_sync_pull.sql|*_nexora_sync_throttle.sql|*_nexora_sync_response_bound.sql|*_nexora_s9_revoke_direct_writes.sql|*_nexora_due_time.sql|*_nexora_api_*.sql) ;; *) $PS -d "$DB" -f "$f" >/dev/null;; esac; done
+for f in migrations/*.sql; do case "$f" in *_nexora_sync_resolve_revoke.sql|*_nexora_sync_pull.sql|*_nexora_sync_throttle.sql|*_nexora_sync_response_bound.sql|*_nexora_s9_revoke_direct_writes.sql|*_nexora_due_time.sql|*_nexora_api_*.sql|*_nexora_trash.sql) ;; *) $PS -d "$DB" -f "$f" >/dev/null;; esac; done
+>>>>>>> origin/main
 snap > /tmp/_rb_s2.txt
 $PS -d "$DB" -f migrations/20261112170000_nexora_sync_resolve_revoke.sql >/dev/null
 snap > /tmp/_rb_s3.txt
@@ -44,7 +45,8 @@ B=migrations/20261112186000_nexora_sync_response_bound.sql; BR=rollback/20261112
 N=migrations/20261112190000_nexora_s9_revoke_direct_writes.sql; NR=rollback/20261112190000_rollback_s9_direct_writes.sql
 $PS -d postgres -c "drop database if exists $DB" -c "create database $DB"
 $PS -d "$DB" -f /tmp/_boot_rb.sql >/dev/null
-for f in migrations/*.sql; do case "$f" in "$T"|"$B"|"$N"|*_nexora_due_time.sql|*_nexora_api_*.sql) ;; *) $PS -d "$DB" -f "$f" >/dev/null;; esac; done
+for f in migrations/*.sql; do case "$f" in "$T"|"$B"|"$N"|*_nexora_due_time.sql|*_nexora_api_*.sql|*_nexora_trash.sql) ;; *) $PS -d "$DB" -f "$f" >/dev/null;; esac; done
+>>>>>>> origin/main
 snap > /tmp/_rb_p4.txt
 $PS -d "$DB" -f "$T" >/dev/null; snap > /tmp/_rb_p_t.txt
 $PS -d "$DB" -f "$B" >/dev/null; snap > /tmp/_rb_p_b.txt
@@ -64,5 +66,21 @@ diff -u /tmp/_rb_p4.txt /tmp/_rb_p_t_back.txt >/tmp/_rb_difft.txt && echo "PASS:
 # forward again after full rollback proves the rollbacks leave no residue (tables dropped, functions restored)
 $PS -d "$DB" -f "$T" >/dev/null; $PS -d "$DB" -f "$B" >/dev/null; $PS -d "$DB" -f "$N" >/dev/null; snap > /tmp/_rb_p_final.txt
 cmp -s /tmp/_rb_p_n.txt /tmp/_rb_p_final.txt && echo "PASS: full rollback then re-apply reaches the identical final catalog" || { echo "FAIL: re-apply after rollback differs"; exit 1; }
+# ---- Trash (20261215100000): the rollback restores the due_time-state catalog exactly, and refuses while Trash data exists
+TM=migrations/20261215100000_nexora_trash.sql; TRB=rollback/20261215100000_rollback_trash.sql
+$PS -d postgres -c "drop database if exists $DB" -c "create database $DB"
+$PS -d "$DB" -f /tmp/_boot_rb.sql >/dev/null
+for f in migrations/*.sql; do case "$f" in "$TM") ;; *) $PS -d "$DB" -f "$f" >/dev/null;; esac; done
+snap > /tmp/_rb_tr0.txt
+$PS -d "$DB" -f "$TM" >/dev/null; snap > /tmp/_rb_tr1.txt
+cmp -s /tmp/_rb_tr0.txt /tmp/_rb_tr1.txt && { echo "FAIL: the Trash migration changed nothing in the catalog"; exit 1; }
+$PS -d "$DB" -c "insert into auth.users(id) values ('aaaaaaaa-0000-0000-0000-0000000000bb'); insert into public.projects(id, owner_id, name, trashed_at, trash_batch_id) values ('e1000000-0000-0000-0000-0000000000bb','aaaaaaaa-0000-0000-0000-0000000000bb','x', now(), 'b4000000-0000-0000-0000-0000000000bb')"
+if $PS -d "$DB" -f "$TRB" >/dev/null 2>&1; then echo "FAIL: the Trash rollback ran with trashed data present"; exit 1; fi
+snap > /tmp/_rb_tr_blocked.txt; cmp -s /tmp/_rb_tr1.txt /tmp/_rb_tr_blocked.txt && echo "PASS: the Trash rollback aborts without changing anything when Trash data exists" || { echo "FAIL: blocked Trash rollback changed the catalog"; exit 1; }
+$PS -d "$DB" -c "delete from public.projects where id = 'e1000000-0000-0000-0000-0000000000bb'"
+$PS -d "$DB" -f "$TRB" >/dev/null; snap > /tmp/_rb_tr2.txt
+diff -u /tmp/_rb_tr0.txt /tmp/_rb_tr2.txt >/tmp/_rb_difftr.txt && echo "PASS: the Trash rollback restores the due_time-state catalog exactly ($(wc -l < /tmp/_rb_tr0.txt) catalog lines)" || { echo "FAIL: Trash rollback differs"; head -30 /tmp/_rb_difftr.txt; exit 1; }
+$PS -d "$DB" -f "$TM" >/dev/null; snap > /tmp/_rb_tr3.txt
+cmp -s /tmp/_rb_tr1.txt /tmp/_rb_tr3.txt && echo "PASS: the Trash migration re-applies to the identical catalog after a rollback" || { echo "FAIL: Trash re-apply differs"; exit 1; }
 $PS -d postgres -c "drop database if exists $DB" >/dev/null
 echo "ALL ROLLBACK CHECKS PASSED"

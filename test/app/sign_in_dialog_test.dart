@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexora/app/account_panel.dart';
 import 'package:nexora/features/tasks/presentation/strings/app_strings.dart';
@@ -102,5 +103,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(AppStrings.signInAccountStorage), findsOneWidget);
     expect(submitEnabled(tester), isTrue);
+  });
+
+  testWidgets('Email and Password are spaced apart, Tab order and Enter hold', (
+    tester,
+  ) async {
+    var submitted = 0;
+    await open(tester, (e, p) async {
+      submitted++;
+      return SignInOutcome.offline;
+    });
+    final email = tester.getRect(find.byKey(const ValueKey('sign-in-email')));
+    final password = tester.getRect(
+      find.byKey(const ValueKey('sign-in-password')),
+    );
+    // The Email field (with its focus frame) must not touch the Password label.
+    expect(password.top - email.bottom, greaterThanOrEqualTo(16));
+
+    // Tab moves Email to Password; the password stays obscured.
+    await tester.tap(find.byKey(const ValueKey('sign-in-email')));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey('sign-in-password')),
+    );
+    expect(field.obscureText, isTrue);
+
+    // Enter in the password field submits once.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(submitted, 1);
+    expect(find.byKey(const ValueKey('sign-in-error')), findsOneWidget);
   });
 }

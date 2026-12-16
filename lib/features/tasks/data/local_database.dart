@@ -7,6 +7,7 @@ import 'schema_v3.dart';
 import 'schema_v4.dart';
 import 'schema_v5.dart';
 import 'schema_v6.dart';
+import 'schema_v7.dart';
 
 export 'migration_v2.dart' show MigrationReport, MigrationStepHook;
 
@@ -20,7 +21,7 @@ final class LocalDatabase {
   LocalDatabase._(this.raw, this.schemaVersion, this.migrationReport);
 
   /// The schema version this build understands.
-  static const int currentVersion = 6;
+  static const int currentVersion = 7;
 
   /// The raw handle. Repository code uses it inside transactions.
   final Database raw;
@@ -82,6 +83,9 @@ final class LocalDatabase {
       }
       if (version < 6) {
         _applyVersion6(raw);
+      }
+      if (version < 7) {
+        _applyVersion7(raw);
       }
       return LocalDatabase._(raw, currentVersion, report);
     } on SqliteException catch (error) {
@@ -190,6 +194,31 @@ final class LocalDatabase {
     } catch (_) {
       raw.execute('ROLLBACK;');
       rethrow;
+    }
+  }
+
+  /// Migration 7: the recoverable Trash (see `schema_v7.dart`).
+  static void _applyVersion7(Database raw) {
+    // The table rebuild needs foreign keys off (SQLite's documented procedure);
+    // the pragma has no effect inside a transaction, so it brackets it.
+    raw.execute('PRAGMA foreign_keys = OFF;');
+    try {
+      raw.execute('BEGIN IMMEDIATE;');
+      try {
+        for (final statement in schemaV7Statements) {
+          raw.execute(statement);
+        }
+        if (raw.select('PRAGMA foreign_key_check').isNotEmpty) {
+          throw const RepositoryException('foreign key check failed in v7');
+        }
+        raw.userVersion = 7;
+        raw.execute('COMMIT;');
+      } catch (_) {
+        raw.execute('ROLLBACK;');
+        rethrow;
+      }
+    } finally {
+      raw.execute('PRAGMA foreign_keys = ON;');
     }
   }
 }

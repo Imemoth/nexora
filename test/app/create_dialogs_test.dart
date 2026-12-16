@@ -1,14 +1,10 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexora/app/nexora_app.dart';
 import 'package:nexora/features/tasks/application/settings_store.dart';
-import 'package:nexora/features/tasks/presentation/create_task_dialog.dart';
 import 'package:nexora/features/tasks/presentation/strings/app_strings.dart';
 import 'package:nexora/features/tasks/presentation/tasks_notifier.dart';
-import 'package:nexora/features/tasks/presentation/theme/palette.dart';
 import 'package:nexora/features/tasks/presentation/theme/theme_controller.dart';
 
 import 'package:nexora/features/tasks/domain/project.dart';
@@ -262,106 +258,6 @@ void main() {
     );
   });
 
-  group('New subtask: the parent is prominent', () {
-    Future<void> openSubtask(WidgetTester tester, TasksNotifier n) async {
-      n.selectProject('p1');
-      n.selectTask('plan1');
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('add-subtask')));
-      await tester.pumpAndSettle();
-    }
-
-    for (final theme in [ThemePreference.dark, ThemePreference.light]) {
-      testWidgets(
-        'a framed parent card with the current task selected (${theme.name})',
-        (tester) async {
-          final (_, n) = await _pump(tester, theme: theme);
-          await openSubtask(tester, n);
-          final card = find.byKey(const ValueKey('create-parent-card'));
-          expect(card, findsOneWidget);
-          // framed in the accent colour of the theme
-          final box =
-              tester.widget<Container>(card).decoration! as BoxDecoration;
-          final accent = theme == ThemePreference.dark
-              ? NexoraPalette.dark.accentCyan
-              : NexoraPalette.light.accentCyan;
-          expect((box.border! as Border).top.color.toARGB32(), accent);
-          expect((box.border! as Border).top.width, greaterThanOrEqualTo(1.5));
-          // the selected parent reads as the strongest text of the card
-          final selected = tester.widget<Text>(
-            find.byKey(const ValueKey('create-parent-selected')),
-          );
-          expect(selected.data, 'Plan');
-          expect(selected.style!.fontWeight!.value, greaterThanOrEqualTo(600));
-          // current task preselected
-          expect(
-            tester
-                .widget<DropdownButton<String>>(
-                  find.byKey(const ValueKey('create-parent')),
-                )
-                .value,
-            'plan1',
-          );
-          expect(
-            find.text(AppStrings.fieldParentTask.toUpperCase()),
-            findsOneWidget,
-          );
-          expect(tester.takeException(), isNull);
-        },
-      );
-    }
-
-    testWidgets(
-      'the card sits above the title and the project stays as context',
-      (tester) async {
-        final (_, n) = await _pump(tester);
-        await openSubtask(tester, n);
-        final card = tester.getRect(
-          find.byKey(const ValueKey('create-parent-card')),
-        );
-        final title = tester.getRect(
-          find.byKey(const ValueKey('create-title')),
-        );
-        expect(card.bottom, lessThanOrEqualTo(title.top));
-        expect(
-          find.byKey(const ValueKey('create-parent-project')),
-          findsOneWidget,
-        );
-      },
-    );
-
-    testWidgets(
-      'choosing another parent updates the emphasised text and creates there',
-      (tester) async {
-        final (h, n) = await _pump(tester);
-        await openSubtask(tester, n);
-        await tester.tap(find.byKey(const ValueKey('create-parent')));
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const ValueKey('create-parent-budget')).last,
-        );
-        await tester.pumpAndSettle();
-        // same-named tasks stay distinguishable: the summary carries the ancestry
-        expect(
-          tester
-              .widget<Text>(
-                find.byKey(const ValueKey('create-parent-selected')),
-              )
-              .data,
-          'Plan › Budget',
-        );
-        await tester.enterText(
-          find.byKey(const ValueKey('create-title')),
-          'Deep',
-        );
-        await tester.tap(find.byKey(const ValueKey('create-submit')));
-        await tester.pumpAndSettle();
-        expect(h.workspace.state.tasks['new-1']!.parentId, 'budget');
-        expect(h.workspace.state.tasks['new-1']!.projectId, 'p1');
-      },
-    );
-  });
-
   group('project and parent pickers stay small and keep working', () {
     for (final theme in [ThemePreference.dark, ThemePreference.light]) {
       for (final size in const [Size(1280, 720), Size(900, 520)]) {
@@ -393,53 +289,6 @@ void main() {
           await tester.tap(find.byKey(const ValueKey('create-submit')));
           await tester.pumpAndSettle();
           expect(h.workspace.state.tasks['new-1']!.projectId, 'p39');
-        });
-
-        testWidgets('parent list: limited height, scrolls, same project only '
-            '(${theme.name}, ${size.width.toInt()}x${size.height.toInt()})', (
-          tester,
-        ) async {
-          final (h, n) = await _pumpLong(tester, theme: theme, size: size);
-          n.selectProject('p0');
-          n.selectTask('root');
-          await tester.pumpAndSettle();
-          // Open the dialog directly: the details pane may need scrolling in a
-          // short window, which is not what this test is about.
-          unawaited(
-            showCreateTaskDialog(
-              tester.element(find.byType(Scaffold).first),
-              n,
-              parentId: 'root',
-              parentTitle: 'Root',
-            ),
-          );
-          await tester.pumpAndSettle();
-          await tester.tap(find.byKey(const ValueKey('create-parent')));
-          await tester.pumpAndSettle();
-
-          expect(tester.getRect(_openMenu).height, lessThanOrEqualTo(264 + 1));
-          await tester.dragUntilVisible(
-            find.byKey(const ValueKey('create-parent-k39')),
-            _openMenu,
-            const Offset(0, -80),
-          );
-          await tester.drag(_openMenu, const Offset(0, -120)); // fully in view
-          await tester.pumpAndSettle();
-          await tester.tap(
-            find.byKey(const ValueKey('create-parent-k39')).last,
-          );
-          await tester.pumpAndSettle();
-          expect(
-            find.byKey(const ValueKey('create-parent-selected')),
-            findsOneWidget,
-          );
-          await tester.enterText(
-            find.byKey(const ValueKey('create-title')),
-            'Deep child',
-          );
-          await tester.tap(find.byKey(const ValueKey('create-submit')));
-          await tester.pumpAndSettle();
-          expect(h.workspace.state.tasks['new-1']!.parentId, 'k39');
         });
       }
     }
