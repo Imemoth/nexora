@@ -23,6 +23,18 @@ function assertLocal(): void {
   }
 }
 
+/** Tracks the clients of a pool; the returned function resolves once every client that pool ever opened has finished closing (call it after end()). */
+function whenClosed(pool: pg.Pool, timeoutMs = 10_000): () => Promise<void> {
+  const open = new Set<unknown>();
+  pool.on('connect', (c) => open.add(c));
+  pool.on('remove', (c) => open.delete(c)); // emitted when client.end() has completed
+  return () => open.size === 0 ? Promise.resolve() : new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => { pool.off('remove', check); reject(new Error(`${open.size} test connection(s) did not close within ${timeoutMs} ms`)); }, timeoutMs);
+    function check() { if (open.size === 0) { clearTimeout(timer); pool.off('remove', check); resolve(); } }
+    pool.on('remove', check);
+  });
+}
+
 export async function createTestDatabase(): Promise<TestDatabase> {
   assertLocal();
   const name = `nx_api_${randomBytes(5).toString('hex')}`;
@@ -46,18 +58,23 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   await boot.query(`alter role nexora_api login password '${API_ROLE_PASSWORD}'`);
   const api = new pg.Pool({ database: name, user: 'nexora_api', password: API_ROLE_PASSWORD, max: 4 });
 
-  // An idle pooled connection that the server terminates (the forced DROP DATABASE below, or a CI runner under load) emits 'error' on
-  // the pool; unhandled, that surfaces as an uncaught exception that fails an otherwise green file. Teardown noise only: every
-  // query that matters is awaited and fails its own test.
-  for (const pool of [boot, admin, api]) pool.on('error', () => {});
+  // No blanket 'error' handler on purpose: an unexpected error on a pooled test connection must fail the test. The one expected
+  // source of such errors, the forced DROP DATABASE terminating a client that is still closing, is removed by closing in order.
+  const drainAdmin = whenClosed(admin);
+  const drainApi = whenClosed(api);
 
   return {
     name,
     admin,
     api,
     async close() {
+      // pg-pool resolves end() as soon as its client list is empty, i.e. before the clients have finished closing their sockets. Dropping
+      // the database in that window terminates a backend whose client is still closing, and the client reports "terminating connection
+      // due to administrator command" with nobody listening. Wait until every client is really closed, then drop.
       await api.end();
+      await drainApi();
       await admin.end();
+      await drainAdmin();
       await boot.query(`drop database if exists ${name} with (force)`);
       await boot.end();
     },
