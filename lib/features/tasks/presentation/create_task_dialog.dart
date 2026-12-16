@@ -592,8 +592,16 @@ class _ParentPickerState extends State<_ParentPicker> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          AppStrings.parentTaskLabel,
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: '↳ ',
+                style: TextStyle(color: c.statusDone),
+              ),
+              const TextSpan(text: AppStrings.fieldParentTask),
+            ],
+          ),
           key: const ValueKey('create-parent-label'),
           style: NexoraText.bodyStrong.copyWith(color: c.text1),
         ),

@@ -83,7 +83,6 @@ abstract final class AppStrings {
   static const resizeHint =
       'Drag, or use the left and right arrow keys. Home restores the default.';
   static const fieldParentTask = 'Parent task';
-  static const parentTaskLabel = '↳ Parent task';
   static const parentSelectHint = 'Select a parent task';
   static const parentSearchInProject = 'Search tasks in this project';
   static const parentNoMatch = 'No matching task';

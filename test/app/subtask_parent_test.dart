@@ -5,6 +5,7 @@ import 'package:nexora/app/nexora_app.dart';
 import 'package:nexora/features/tasks/domain/task_status.dart';
 import 'package:nexora/features/tasks/presentation/strings/app_strings.dart';
 import 'package:nexora/features/tasks/presentation/tasks_notifier.dart';
+import 'package:nexora/features/tasks/presentation/theme/nexora_colors.dart';
 
 import '../support/task_fixtures.dart';
 import '../support/workspace_harness.dart';
@@ -112,7 +113,14 @@ void main() {
       final picker = tester.getRect(_field);
       final title = tester.getRect(find.byKey(const ValueKey('create-title')));
       expect(find.text('${AppStrings.fieldProject}: Home'), findsOneWidget);
-      expect(find.text('↳ ${AppStrings.fieldParentTask}'), findsOneWidget);
+      final labelFinder = find.byKey(const ValueKey('create-parent-label'));
+      final labelWidget = tester.widget<Text>(labelFinder);
+      final colors = NexoraColors.of(tester.element(labelFinder));
+      final spans = (labelWidget.textSpan as TextSpan?)?.children;
+      expect(spans, hasLength(2));
+      expect((spans!.first as TextSpan).text, '↳ ');
+      expect((spans.first as TextSpan).style?.color, colors.statusDone);
+      expect((spans.last as TextSpan).text, AppStrings.fieldParentTask);
       expect(project.bottom, lessThanOrEqualTo(label.top));
       expect(label.bottom, lessThanOrEqualTo(picker.top));
       expect(picker.bottom, lessThanOrEqualTo(title.top));
