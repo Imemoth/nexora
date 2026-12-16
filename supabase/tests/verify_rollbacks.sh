@@ -21,7 +21,6 @@ sed '/^create role/d' tests/00_bootstrap_local.sql > /tmp/_boot_rb.sql
 roles=$($PS -d postgres -tAc "select 1 from pg_roles where rolname='anon'" || true); [[ "$roles" == "1" ]] || cp tests/00_bootstrap_local.sql /tmp/_boot_rb.sql
 $PS -d "$DB" -f /tmp/_boot_rb.sql >/dev/null
 for f in migrations/*.sql; do case "$f" in *_nexora_sync_resolve_revoke.sql|*_nexora_sync_pull.sql|*_nexora_sync_throttle.sql|*_nexora_sync_response_bound.sql|*_nexora_s9_revoke_direct_writes.sql|*_nexora_due_time.sql|*_nexora_api_*.sql|*_nexora_trash.sql) ;; *) $PS -d "$DB" -f "$f" >/dev/null;; esac; done
->>>>>>> origin/main
 snap > /tmp/_rb_s2.txt
 $PS -d "$DB" -f migrations/20261112170000_nexora_sync_resolve_revoke.sql >/dev/null
 snap > /tmp/_rb_s3.txt
@@ -46,7 +45,6 @@ N=migrations/20261112190000_nexora_s9_revoke_direct_writes.sql; NR=rollback/2026
 $PS -d postgres -c "drop database if exists $DB" -c "create database $DB"
 $PS -d "$DB" -f /tmp/_boot_rb.sql >/dev/null
 for f in migrations/*.sql; do case "$f" in "$T"|"$B"|"$N"|*_nexora_due_time.sql|*_nexora_api_*.sql|*_nexora_trash.sql) ;; *) $PS -d "$DB" -f "$f" >/dev/null;; esac; done
->>>>>>> origin/main
 snap > /tmp/_rb_p4.txt
 $PS -d "$DB" -f "$T" >/dev/null; snap > /tmp/_rb_p_t.txt
 $PS -d "$DB" -f "$B" >/dev/null; snap > /tmp/_rb_p_b.txt
@@ -70,7 +68,7 @@ cmp -s /tmp/_rb_p_n.txt /tmp/_rb_p_final.txt && echo "PASS: full rollback then r
 TM=migrations/20261215100000_nexora_trash.sql; TRB=rollback/20261215100000_rollback_trash.sql
 $PS -d postgres -c "drop database if exists $DB" -c "create database $DB"
 $PS -d "$DB" -f /tmp/_boot_rb.sql >/dev/null
-for f in migrations/*.sql; do case "$f" in "$TM") ;; *) $PS -d "$DB" -f "$f" >/dev/null;; esac; done
+for f in migrations/*.sql; do case "$f" in "$TM"|*_nexora_api_trash.sql) ;; *) $PS -d "$DB" -f "$f" >/dev/null;; esac; done
 snap > /tmp/_rb_tr0.txt
 $PS -d "$DB" -f "$TM" >/dev/null; snap > /tmp/_rb_tr1.txt
 cmp -s /tmp/_rb_tr0.txt /tmp/_rb_tr1.txt && { echo "FAIL: the Trash migration changed nothing in the catalog"; exit 1; }
@@ -82,5 +80,18 @@ $PS -d "$DB" -f "$TRB" >/dev/null; snap > /tmp/_rb_tr2.txt
 diff -u /tmp/_rb_tr0.txt /tmp/_rb_tr2.txt >/tmp/_rb_difftr.txt && echo "PASS: the Trash rollback restores the due_time-state catalog exactly ($(wc -l < /tmp/_rb_tr0.txt) catalog lines)" || { echo "FAIL: Trash rollback differs"; head -30 /tmp/_rb_difftr.txt; exit 1; }
 $PS -d "$DB" -f "$TM" >/dev/null; snap > /tmp/_rb_tr3.txt
 cmp -s /tmp/_rb_tr1.txt /tmp/_rb_tr3.txt && echo "PASS: the Trash migration re-applies to the identical catalog after a rollback" || { echo "FAIL: Trash re-apply differs"; exit 1; }
+# ---- REST API x Trash (20261216100000): a pure function swap in nexora_rest; its rollback restores the previous bodies exactly
+# (it must run BEFORE the Trash rollback, whose column drop the new bodies name). The public/private catalog does not change at all.
+AT=migrations/20261216100000_nexora_api_trash.sql; ATR=rollback/20261216100000_rollback_api_trash.sql
+snap_rest() { $PS -d "$DB" -c "select p.oid::regprocedure::text||'|'||md5(pg_get_functiondef(p.oid))||'|'||coalesce(p.proacl::text,'')||'|'||pg_get_userbyid(p.proowner) from pg_proc p where pronamespace='nexora_rest'::regnamespace order by 1"; }
+snap > /tmp/_rb_at_pub0.txt; snap_rest > /tmp/_rb_at0.txt
+$PS -d "$DB" -f "$AT" >/dev/null; snap_rest > /tmp/_rb_at1.txt; snap > /tmp/_rb_at_pub1.txt
+cmp -s /tmp/_rb_at0.txt /tmp/_rb_at1.txt && { echo "FAIL: the API Trash migration changed no REST function"; exit 1; }
+cmp -s /tmp/_rb_at_pub0.txt /tmp/_rb_at_pub1.txt && echo "PASS: the API Trash migration leaves the public/private catalog untouched" || { echo "FAIL: the API Trash migration changed the public/private catalog"; exit 1; }
+$PS -d "$DB" -f "$ATR" >/dev/null; snap_rest > /tmp/_rb_at2.txt
+diff -u /tmp/_rb_at0.txt /tmp/_rb_at2.txt >/tmp/_rb_diffat.txt && echo "PASS: the API Trash rollback restores the REST function bodies, owners and grants exactly ($(wc -l < /tmp/_rb_at0.txt) functions)" || { echo "FAIL: API Trash rollback differs"; head -20 /tmp/_rb_diffat.txt; exit 1; }
+$PS -d "$DB" -f "$AT" >/dev/null; snap_rest > /tmp/_rb_at3.txt
+cmp -s /tmp/_rb_at1.txt /tmp/_rb_at3.txt && echo "PASS: the API Trash migration re-applies to the identical REST catalog after a rollback" || { echo "FAIL: API Trash re-apply differs"; exit 1; }
+$PS -d "$DB" -f "$ATR" >/dev/null   # leave the REST functions as the Trash rollback expects
 $PS -d postgres -c "drop database if exists $DB" >/dev/null
 echo "ALL ROLLBACK CHECKS PASSED"

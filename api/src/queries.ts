@@ -1,5 +1,5 @@
 // The read queries. Every statement filters on the owner explicitly (RLS is the primary wall, this is the second), hides
-// tombstones, applies the token's project allow-list, orders by (created_at DESC, id DESC) and pages by keyset.
+// tombstones and trashed rows (a trashed row is as invisible to REST as a deleted one), applies the token's project allow-list, orders by (created_at DESC, id DESC) and pages by keyset.
 // Timestamps leave the database as microsecond-precise UTC text so neither the cursor nor the output is truncated by a JS Date.
 import type { Session } from './db.ts';
 import type { CursorKey } from './cursor.ts';
@@ -67,7 +67,7 @@ function page<R, T extends { created_at: string; id: string }>(rows: R[], limit:
 export async function listProjects(s: Session, owner: string, allow: string[] | null, q: ProjectListQuery, after: CursorKey | null): Promise<Page<ProjectOut>> {
   const w = new Where();
   w.add((p) => `owner_id = ${p}::uuid`, owner);
-  w.raw('deleted_at is null');
+  w.raw('deleted_at is null and trashed_at is null');
   if (allow) w.add((p) => `id = any(${p}::uuid[])`, allow);
   if (q.q !== null) w.add((p) => contains('name', p), q.q);
   keyset(w, after);
@@ -80,7 +80,7 @@ export async function getProject(s: Session, owner: string, allow: string[] | nu
   const w = new Where();
   w.add((p) => `owner_id = ${p}::uuid`, owner);
   w.add((p) => `id = ${p}::uuid`, id);
-  w.raw('deleted_at is null');
+  w.raw('deleted_at is null and trashed_at is null');
   if (allow) w.add((p) => `id = any(${p}::uuid[])`, allow);
   const rows = await s.query<ProjectRow>(`select ${PROJECT_COLS} from public.projects where ${w.clauses.join(' and ')}`, w.params);
   return rows[0] ? projectOut(rows[0]) : null;
@@ -89,7 +89,7 @@ export async function getProject(s: Session, owner: string, allow: string[] | nu
 export async function listTasks(s: Session, owner: string, allow: string[] | null, q: TaskListQuery, after: CursorKey | null): Promise<Page<TaskSummaryOut>> {
   const w = new Where();
   w.add((p) => `owner_id = ${p}::uuid`, owner);
-  w.raw('deleted_at is null');
+  w.raw('deleted_at is null and trashed_at is null');
   if (allow) w.add((p) => `project_id = any(${p}::uuid[])`, allow);
   if (q.projectId) w.add((p) => `project_id = ${p}::uuid`, q.projectId);
   if (q.parentId === 'root') w.raw('parent_id is null');
@@ -110,7 +110,7 @@ export async function getTask(s: Session, owner: string, allow: string[] | null,
   const w = new Where();
   w.add((p) => `owner_id = ${p}::uuid`, owner);
   w.add((p) => `id = ${p}::uuid`, id);
-  w.raw('deleted_at is null');
+  w.raw('deleted_at is null and trashed_at is null');
   if (allow) w.add((p) => `project_id = any(${p}::uuid[])`, allow);
   const rows = await s.query<TaskRow>(`select ${TASK_COLS}, notes from public.tasks where ${w.clauses.join(' and ')}`, w.params);
   const r = rows[0];

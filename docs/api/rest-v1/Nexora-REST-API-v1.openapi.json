@@ -3,7 +3,7 @@
   "info": {
     "title": "Nexora REST API v1",
     "version": "1.0.0-draft.1",
-    "description": "Tervezési szerződés, nem futó szolgáltatás. A dinamikus működési és engedélyezési szabályokat a Nexora-REST-API-v1-terv.md részletezi. Minden adat szintetikus."
+    "description": "Tervezési szerződés, nem futó szolgáltatás. A dinamikus működési és engedélyezési szabályokat a Nexora-REST-API-v1-terv.md részletezi. Minden adat szintetikus. Lomtarazott (desktop Trash) projekt vagy feladat az API szamara ugyanugy lathatatlan, mint a tombstone: GET/PUT/PATCH/DELETE 404, listaban nem szerepel; az API sosem allitja be es nem torli a trashed_at mezot, a DELETE vegleges tombstone marad."
   },
   "servers": [
     {
