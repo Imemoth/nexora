@@ -261,8 +261,19 @@ final class PullApplier {
     final sets = <String>[];
     final values = <Object?>[];
     var preserved = false;
-    for (final field in [...fields, 'deleted_at']) {
-      if (pending.fields.contains(field)) {
+    // The date and the time are one unit: a pending local edit of either keeps
+    // both, so a pulled row can never leave a time without its date.
+    final held = {...pending.fields};
+    if (held.contains('due_date') || held.contains('due_time')) {
+      held.addAll(const ['due_date', 'due_time']);
+    }
+    for (final field in [
+      ...fields,
+      'deleted_at',
+      'trashed_at',
+      'trash_batch_id',
+    ]) {
+      if (held.contains(field)) {
         preserved = true;
         continue;
       }
@@ -292,7 +303,7 @@ final class PullApplier {
     if (item.type == 'project') {
       _raw.execute(
         'INSERT INTO projects (id, owner_id, name, sort_order, version, sync_scope, '
-        "deleted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'synced', ?, ?, ?)",
+        "deleted_at, trashed_at, trash_batch_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'synced', ?, ?, ?, ?, ?)",
         [
           item.id,
           owner,
@@ -300,6 +311,8 @@ final class PullApplier {
           _columnValue('sort_order', row),
           row['version'],
           _columnValue('deleted_at', row),
+          _columnValue('trashed_at', row),
+          _columnValue('trash_batch_id', row),
           _timestamp(row['created_at']) ?? now,
           _timestamp(row['updated_at']) ?? now,
         ],
@@ -308,8 +321,8 @@ final class PullApplier {
     }
     _raw.execute(
       'INSERT INTO tasks (id, project_id, owner_id, parent_id, title, notes, status, priority, '
-      'due_date, completed_at, sort_order, version, sync_scope, deleted_at, created_at, updated_at) '
-      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?)",
+      'due_date, due_time, completed_at, sort_order, version, sync_scope, deleted_at, trashed_at, trash_batch_id, created_at, updated_at) '
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?, ?, ?)",
       [
         item.id,
         row['project_id'],
@@ -320,10 +333,14 @@ final class PullApplier {
         row['status'],
         row['priority'],
         row['due_date'],
+        // `17:30:00` from PostgreSQL becomes `17:30`; an older server has no key.
+        row['due_date'] == null ? null : _columnValue('due_time', row),
         _columnValue('completed_at', row),
         _columnValue('sort_order', row),
         row['version'],
         _columnValue('deleted_at', row),
+        _columnValue('trashed_at', row),
+        _columnValue('trash_batch_id', row),
         _timestamp(row['created_at']) ?? now,
         _timestamp(row['updated_at']) ?? now,
       ],
@@ -352,6 +369,8 @@ final class PullApplier {
       final opType = op['op_type'] as String;
       if (opType == 'delete') {
         fields.add('deleted_at');
+      } else if (opType == 'trash' || opType == 'restore') {
+        fields.addAll(const ['trashed_at', 'trash_batch_id']);
       } else if (opType == 'create') {
         fields.addAll(
           type == 'project' ? projectUpdatableFields : taskUpdatableFields,

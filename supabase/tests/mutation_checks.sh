@@ -10,7 +10,7 @@ python3 - <<'PY'
 import re,json
 import glob
 def read(key): return open(glob.glob(f'migrations/*_nexora_{key}.sql')[0]).read()
-srcs={k: read(k) for k in ('sync_push','sync_resolve_revoke','sync_pull','sync_throttle','sync_response_bound','s9_revoke_direct_writes')}
+srcs={k: read(k) for k in ('sync_push','sync_resolve_revoke','sync_pull','sync_throttle','sync_response_bound','s9_revoke_direct_writes','due_time','trash')}
 muts=[
  ("anonymous identities accepted", "'is_anonymous', 'false')) = 'true'", "'is_anonymous', 'false')) = 'never'"),
  ("update ignores the owner filter", "where t.id = $1 and t.owner_id = $2 for update", "where t.id = $1 and $2 is not null for update"),
@@ -19,7 +19,7 @@ muts=[
  ("auth.users.is_anonymous ignored", "if v_anon or lower(coalesce(", "if lower(coalesce("),
  ("deleted users with a valid token accepted", "if not found then raise exception 'unauthenticated' using errcode = '28000'; end if;\n  if v_anon", "if false then raise exception 'unauthenticated' using errcode = '28000'; end if;\n  if v_anon"),
  ("push accepts another user's device", "where id = p_device_id and user_id = v_user and revoked_at is null;", "where id = p_device_id and revoked_at is null;"),
- ("PUBLIC may execute apply_operation", "grant usage on schema nexora_private to authenticated;", "grant execute on function nexora_private.apply_operation(uuid, uuid, jsonb) to public;\ngrant usage on schema nexora_private to authenticated;"),
+ ("PUBLIC may execute apply_operation", "revoke execute on function nexora_private.apply_operation(uuid, uuid, jsonb) from public, anon, authenticated;", "revoke execute on function nexora_private.apply_operation(uuid, uuid, jsonb) from public, anon, authenticated;\ngrant execute on function nexora_private.apply_operation(uuid, uuid, jsonb) to public;"),
  ("anon may execute the wrappers", "public.nexora_register_device(uuid, text), public.nexora_sync_push(uuid, jsonb) to authenticated;", "public.nexora_register_device(uuid, text), public.nexora_sync_push(uuid, jsonb) to authenticated, anon;"),
  ("field conflicts never detected", "> v_base then v_conf := v_conf || k;", "> 1000000000 then v_conf := v_conf || k;"),
  ("update after tombstone allowed", "elsif v_cur ->> 'deleted_at' is not null then\n        v_status := 'conflict'; v_kind := 'edit_deleted';", "elsif false then\n        v_status := 'conflict'; v_kind := 'edit_deleted';"),
@@ -34,10 +34,10 @@ muts=[
  ("authenticated may create objects in nexora_private", "grant usage on schema nexora_private to authenticated;", "grant usage, create on schema nexora_private to authenticated;"),
  # ---- S3 (resolve, revoke, tree delete) and S4 (pull)
  ("resolve ignores conflict ownership", "select * into v_c from public.sync_conflicts where id = p_conflict_id and user_id = v_user;", "select * into v_c from public.sync_conflicts where id = p_conflict_id;", "sync_resolve_revoke"),
- ("resolve allows client strategy on a deleted entity", "elsif p_c.kind in ('field', 'exists') and not v_deleted then", "elsif p_c.kind in ('field', 'exists', 'edit_deleted') then", "sync_resolve_revoke"),
+ ("resolve allows client strategy on a deleted entity", "elsif p_c.kind in ('field', 'exists') and not v_deleted and v_cur ->> 'trashed_at' is null then", "elsif p_c.kind in ('field', 'exists', 'edit_deleted') then", "trash"),
  ("resolution never closes the conflict", "update public.sync_conflicts set status = v_cstatus, resolved_at = now(), resolution_source = 'user',\n         resolution_operation_id = p_opid where id = p_c.id;", "null;", "sync_resolve_revoke"),
  ("resolve replay skipped", "if v_ex.op_type = 'resolve' and v_ex.request_hash = v_hash then", "if false then", "sync_resolve_revoke"),
- ("recreate copy accepts a live entity", "if not (v_deleted and p_c.kind in ('edit_deleted', 'exists')) or p_c.client_value ? 'tree' then", "if p_c.client_value ? 'tree' then", "sync_resolve_revoke"),
+ ("recreate copy accepts a live entity", "if not (v_deleted and p_c.kind in ('edit_deleted', 'exists')) or p_c.client_value ? 'tree' or p_c.client_value ? 'batch_id' then", "if p_c.client_value ? 'tree' or p_c.client_value ? 'batch_id' then", "trash"),
  ("tree delete ignores live descendants missing from the manifest", "if cardinality(v_missing) > 0 then", "if false then", "sync_resolve_revoke"),
  ("tree delete ignores edited descendants", "if v_edited is not null then", "if false then", "sync_resolve_revoke"),
  ("tree manifest may list entities outside the subtree", "if exists (select 1 from unnest(v_ids) x where not (x = any(v_all))) then", "if false then", "sync_resolve_revoke"),
@@ -66,12 +66,24 @@ muts=[
  ("S9 leaves UPDATE granted", "revoke insert, update, delete, truncate, references, trigger", "revoke insert, delete, truncate, references, trigger", "s9_revoke_direct_writes"),
  ("S9 leaves INSERT granted", "revoke insert, update, delete, truncate, references, trigger", "revoke update, delete, truncate, references, trigger", "s9_revoke_direct_writes"),
  ("S9 also revokes SELECT", "revoke insert, update, delete, truncate, references, trigger", "revoke select, insert, update, delete, truncate, references, trigger", "s9_revoke_direct_writes"),
+
+ # ---- Trash (ADR 0005; migration 20261215100000_nexora_trash.sql)
+ ("update of a trashed entity allowed", "elsif v_cur ->> 'trashed_at' is not null then\n        -- Trash (ADR 0005): a trashed entity accepts no edit", "elsif false then\n        -- Trash (ADR 0005): a trashed entity accepts no edit", "trash"),
+ ("restore also revives tombstoned rows", "where t.owner_id = p_user and t.trash_batch_id = v_batch and t.deleted_at is null and t.id <> p_eid;", "where t.owner_id = p_user and t.trash_batch_id = v_batch and t.id <> p_eid;", "trash"),
+ ("project trash takes earlier separately trashed tasks along", "where t.id = any(v_all) and t.deleted_at is null and t.trashed_at is null;", "where t.id = any(v_all) and t.deleted_at is null;", "trash"),
+ ("trash ignores a late child", "if cardinality(v_missing) > 0 then\n          v_status := 'conflict'; v_kind := 'parent_has_live_children'; v_fields := array['trashed_at'];", "if false then\n          v_status := 'conflict'; v_kind := 'parent_has_live_children'; v_fields := array['trashed_at'];", "trash"),
+ ("restore ignores a trashed parent", "if v_pj is not null then\n          v_status := 'conflict'; v_kind := 'parent_deleted'; v_fields := array['trashed_at'];", "if false then\n          v_status := 'conflict'; v_kind := 'parent_deleted'; v_fields := array['trashed_at'];", "trash"),
+ ("recreate_copy may revive a purged trash entry", "p_c.kind in ('edit_deleted', 'exists')) or p_c.client_value ? 'tree' or p_c.client_value ? 'batch_id' then", "p_c.kind in ('edit_deleted', 'exists')) or p_c.client_value ? 'tree' then", "trash"),
+ ("a task may be created in a trashed project", "if v_pj ->> 'deleted_at' is not null or v_pj ->> 'trashed_at' is not null then raise", "if v_pj ->> 'deleted_at' is not null then raise", "trash"),
+ ("a trashed task is a valid parent", "and t.deleted_at is null and t.trashed_at is null;", "and t.deleted_at is null;", "trash"),
+ ("trash capability not advertised", "jsonb_build_array('due_time', 'trash')", "jsonb_build_array('due_time')", "trash"),
+ ("trash applies without the edited-member check", "where t.deleted_at is null and t.trashed_at is null and t.version > m.bv;", "where false and t.version > m.bv;", "trash"),
 ]
 out=[]
 files=[]
 for i,m in enumerate(muts):
     name,old,new=m[0],m[1],m[2]
-    # a mutation applies to every migration that contains the text exactly once (apply_core lives in S2 and, replaced, in S3)
+    # a mutation applies to every migration that contains the text (apply_core lives in S2 and, replaced, in S3 and in due_time: the last definition wins, so it must be mutated too)
     keys=[k for k in srcs if srcs[k].count(old)>=1]
     assert keys and (len(m)<=3 or m[3] in keys),(name,[(k,srcs[k].count(old)) for k in srcs])
     assert all(srcs[k].count(old)>=1 for k in keys),(name,)
@@ -93,7 +105,7 @@ for ((i=0;i<n;i++)); do
     if [[ -f /tmp/_mut_${i}_${key}.sql ]]; then $PS -d "$db" -f /tmp/_mut_${i}_${key}.sql >/dev/null 2>&1; else $PS -d "$db" -f "$f" >/dev/null 2>&1; fi
   done
   failed=""
-  for t in s2_auth_grants_test s2_device_test s2_apply_test s2_push_test s2_contract_test s2_security_direct_test s3_resolve_test s3_tree_delete_test s3_revoke_test s4_pull_test s10_throttle_test s10_response_bound_test s9_direct_writes_test; do
+  for t in s2_auth_grants_test s2_device_test s2_apply_test s2_push_test s2_contract_test s2_security_direct_test s3_resolve_test s3_tree_delete_test s3_revoke_test s4_pull_test s10_throttle_test s10_response_bound_test s9_direct_writes_test due_time_test trash_test; do
     if psql -q -v ON_ERROR_STOP=1 -d "$db" -f tests/$t.sql >/dev/null 2>/tmp/_mut_err; then :; else failed="$failed $t"; fi
   done
   $PS -d postgres -c "drop database if exists $db" >/dev/null 2>&1

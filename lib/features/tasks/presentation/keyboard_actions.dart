@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:nexora/features/tasks/application/nav_selection.dart';
 import 'package:nexora/features/tasks/application/visible_task_row.dart';
+import 'package:nexora/features/tasks/domain/smart_view.dart';
 import 'package:nexora/features/tasks/domain/task_status.dart';
 
 import 'create_task_dialog.dart';
@@ -51,6 +53,9 @@ final class TaskKeyboardFocus {
   /// The search field.
   final FocusNode search = FocusNode(debugLabel: 'task-search');
 
+  /// The quick-add field above the list.
+  final FocusNode quickAdd = FocusNode(debugLabel: 'quick-add');
+
   /// The details title field.
   final FocusNode title = FocusNode(debugLabel: 'details-title');
 
@@ -81,6 +86,17 @@ final class TaskCommands {
   /// consumed, so the key reaches the focused text field or widget.
   bool isEnabled(TaskCommand command) {
     final typingInSearch = focus.search.hasPrimaryFocus;
+    // Typing a new title: Enter and the arrows belong to the text field.
+    if (focus.quickAdd.hasPrimaryFocus) {
+      return switch (command) {
+        TaskCommand.moveUp ||
+        TaskCommand.moveDown ||
+        TaskCommand.expand ||
+        TaskCommand.collapse ||
+        TaskCommand.focusTitle => false,
+        _ => true,
+      };
+    }
     return switch (command) {
       TaskCommand.moveUp ||
       TaskCommand.moveDown ||
@@ -91,7 +107,8 @@ final class TaskCommands {
       TaskCommand.expand ||
       TaskCommand.collapse ||
       TaskCommand.focusTitle => !typingInSearch,
-      TaskCommand.newSubtask => _subtaskTarget() != null,
+      TaskCommand.newSubtask =>
+        _subtaskTarget() != null || _subtaskProject() != null,
     };
   }
 
@@ -110,7 +127,7 @@ final class TaskCommands {
       case TaskCommand.escape:
         _escape();
       case TaskCommand.focusSearch:
-        focus.search.requestFocus();
+        _focusSearch();
       case TaskCommand.newTask:
         unawaited(_openCreate(context));
       case TaskCommand.newSubtask:
@@ -123,12 +140,37 @@ final class TaskCommands {
               parentTitle: target.title,
             ),
           );
+        } else {
+          // No usable selected parent: the dialog lets the user choose one from
+          // the current project.
+          final projectId = _subtaskProject();
+          if (projectId != null) {
+            unawaited(_openCreate(context, subtaskProjectId: projectId));
+          }
         }
       case TaskCommand.saveDraft:
         if (notifier.state.draft?.isDirty ?? false) {
           unawaited(notifier.saveDraft());
         }
     }
+  }
+
+  /// Focuses the search field. The overviews (Dashboard, Projects) have none, so Ctrl+F leaves them for
+  /// the All view (through the unsaved-change gate like any navigation) and
+  /// focuses search once that list is built. If the gate opens instead, focus
+  /// stays with the decision.
+  void _focusSearch() {
+    if (!notifier.state.selection.isOverview) {
+      focus.search.requestFocus();
+      return;
+    }
+    notifier.selectView(SmartView.all);
+    if (notifier.state.selection.isOverview) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => TaskKeyboardFocus.restore(focus.search),
+    );
   }
 
   VisibleTaskRow? _selectedRow() {
@@ -221,6 +263,10 @@ final class TaskCommands {
   /// the list keymap does not receive keys, and the dialog cannot be dismissed
   /// with Esc.
   void _escape() {
+    if (focus.quickAdd.hasPrimaryFocus) {
+      focus.list.requestFocus();
+      return;
+    }
     if (focus.search.hasPrimaryFocus) {
       if (notifier.state.searchQuery.isNotEmpty) {
         notifier.search('');
@@ -258,16 +304,30 @@ final class TaskCommands {
     return (id: task.id, title: task.title);
   }
 
+  /// The project whose tasks may be chosen as the parent when nothing usable is
+  /// selected: the open project, else the project of the selected task.
+  String? _subtaskProject() {
+    final state = notifier.state;
+    final selection = state.selection;
+    if (selection is ProjectSelection) {
+      return selection.projectId;
+    }
+    final id = state.selectedTaskId;
+    return id == null ? null : state.tasks[id]?.projectId;
+  }
+
   /// Opens the create dialog. Focus rules are in [openCreateTask].
   Future<void> _openCreate(
     BuildContext context, {
     String? parentId,
     String? parentTitle,
+    String? subtaskProjectId,
   }) => openCreateTask(
     context,
     notifier,
     parentId: parentId,
     parentTitle: parentTitle,
+    subtaskProjectId: subtaskProjectId,
   );
 }
 
@@ -299,6 +359,7 @@ Future<void> openCreateTask(
   TasksNotifier notifier, {
   String? parentId,
   String? parentTitle,
+  String? subtaskProjectId,
 }) async {
   final previous = FocusManager.instance.primaryFocus;
   final created = await showCreateTaskDialog(
@@ -306,6 +367,7 @@ Future<void> openCreateTask(
     notifier,
     parentId: parentId,
     parentTitle: parentTitle,
+    subtaskProjectId: subtaskProjectId,
   );
   if (!context.mounted) {
     return;

@@ -206,6 +206,43 @@ final class OutboxStore {
     }, dependsOn);
   }
 
+  /// Records moving a subtree to the Trash (ADR 0005): one `trash` operation for
+  /// the root that lists every live synchronized descendant of the same batch.
+  /// Claimed like a tree delete: it waits for earlier operations of the listed
+  /// entities and its manifest of exact base versions is built when claimed.
+  void recordTrash({
+    required String entityType,
+    required String entityId,
+    required int storedVersion,
+    required String batchId,
+    required List<String> descendantIds,
+  }) {
+    final last = _latestOp(entityType, entityId);
+    final dependsOn = (last != null && last['state'] != 'applied')
+        ? last['seq'] as int
+        : null;
+    _insertOp(entityType, entityId, 'trash', storedVersion, {
+      'batch_id': batchId,
+      'tree': descendantIds,
+    }, dependsOn);
+  }
+
+  /// Records restoring the batch the root was trashed in (ADR 0005).
+  void recordRestore({
+    required String entityType,
+    required String entityId,
+    required int storedVersion,
+    required String batchId,
+  }) {
+    final last = _latestOp(entityType, entityId);
+    final dependsOn = (last != null && last['state'] != 'applied')
+        ? last['seq'] as int
+        : null;
+    _insertOp(entityType, entityId, 'restore', storedVersion, {
+      'batch_id': batchId,
+    }, dependsOn);
+  }
+
   /// The descendant ids of a not yet claimed tree delete (`{"tree": [ids]}`), or
   /// null when the payload is not a local tree delete.
   List<String>? _localTreeIds(String payloadJson) {
@@ -248,7 +285,7 @@ final class OutboxStore {
     return true;
   }
 
-  String _treeManifestJson(List<String> ids) {
+  String _treeManifestJson(List<String> ids, {String? batchId}) {
     final entries = <Map<String, Object?>>[];
     for (var i = 0; i < ids.length; i += 400) {
       final chunk = ids.sublist(i, i + 400 > ids.length ? ids.length : i + 400);
@@ -263,7 +300,7 @@ final class OutboxStore {
         }
       }
     }
-    return jsonEncode({'tree': entries});
+    return jsonEncode({'batch_id': ?batchId, 'tree': entries});
   }
 
   int _insertOp(
@@ -381,13 +418,19 @@ final class OutboxStore {
         // now, from the acknowledged local versions, and frozen with the claim.
         String? finalPayload;
         if (existing == null &&
-            row['op_type'] == 'delete' &&
+            (row['op_type'] == 'delete' || row['op_type'] == 'trash') &&
             _localTreeIds(row['payload_json'] as String) != null) {
           final ids = _localTreeIds(row['payload_json'] as String)!;
           if (!_subtreeReady(row, ids)) {
             continue;
           }
-          finalPayload = _treeManifestJson(ids);
+          finalPayload = _treeManifestJson(
+            ids,
+            batchId: row['op_type'] == 'trash'
+                ? (jsonDecode(row['payload_json'] as String) as Map)['batch_id']
+                      as String
+                : null,
+          );
         }
         final wire = _wireOperation(row, base, payloadJson: finalPayload);
         if (jsonbTextBytes([...wires, wire]) > maxEnvelopeBytes) {
@@ -873,6 +916,29 @@ final class OutboxStore {
       throw RepositoryException('no server snapshot for $entityType $entityId');
     }
     final observed = snapshot['version'] as int;
+    if (opType == 'trash' || opType == 'restore') {
+      final batch =
+          (jsonDecode(op['payload_json'] as String) as Map)['batch_id']
+              as String;
+      if (opType == 'restore') {
+        _insertOp(entityType, entityId, 'restore', observed, {
+          'batch_id': batch,
+        }, null);
+      } else {
+        final members = [
+          for (final r in _rows(
+            'SELECT id FROM tasks WHERE trash_batch_id = ? AND deleted_at IS NULL AND id <> ?',
+            [batch, entityId],
+          ))
+            r['id'] as String,
+        ];
+        _insertOp(entityType, entityId, 'trash', observed, {
+          'batch_id': batch,
+          'tree': members,
+        }, null);
+      }
+      return _newestOperationId(entityType, entityId);
+    }
     if (opType == 'delete') {
       final tree = _treeIds(op['payload_json'] as String);
       if (tree != null) {
@@ -918,10 +984,16 @@ final class OutboxStore {
     final local = _localRow(entityType, entityId);
     final values = <Object?>[];
     final sets = <String>[];
-    for (final field in [...fields, 'deleted_at']) {
+    for (final field in [
+      ...fields,
+      'deleted_at',
+      'trashed_at',
+      'trash_batch_id',
+    ]) {
       sets.add('$field = ?');
+      // An older server answers no `due_time`: it has none, so neither do we.
       values.add(
-        snapshot.containsKey(field)
+        snapshot.containsKey(field) || field == 'due_time'
             ? serverColumnValue(field, snapshot)
             : local[field],
       );
@@ -942,6 +1014,30 @@ final class OutboxStore {
       'updated_at = ? WHERE id = ?',
       [...values, snapshot['version'], _iso(), entityId],
     );
+    // A Trash operation that the server refused: the batch members follow the
+    // root. A refused `trash` leaves them live; a refused `restore` puts them
+    // back into the Trash with the root's server state.
+    final payload = jsonDecode(op['payload_json'] as String);
+    final batch = payload is Map ? payload['batch_id'] : null;
+    if (batch is String && op['op_type'] == 'trash') {
+      _raw.execute(
+        'UPDATE tasks SET trashed_at = NULL, trash_batch_id = NULL, updated_at = ? '
+        'WHERE trash_batch_id = ? AND id <> ?',
+        [_iso(), batch, entityId],
+      );
+    } else if (batch is String && op['op_type'] == 'restore') {
+      final root = _localRow(entityType, entityId);
+      if (root['trash_batch_id'] != null) {
+        _raw.execute(
+          'WITH RECURSIVE d(id) AS (SELECT id FROM tasks WHERE '
+          "${entityType == 'project' ? 'project_id' : 'parent_id'} = ? "
+          'UNION SELECT t.id FROM tasks t JOIN d ON t.parent_id = d.id) '
+          'UPDATE tasks SET trashed_at = ?, trash_batch_id = ?, updated_at = ? '
+          'WHERE id IN (SELECT id FROM d) AND deleted_at IS NULL AND trashed_at IS NULL',
+          [entityId, root['trashed_at'], root['trash_batch_id'], _iso()],
+        );
+      }
+    }
   }
 
   /// Moves the entity's never-claimed pending operations to the archive. Refuses

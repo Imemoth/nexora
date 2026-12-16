@@ -3,11 +3,13 @@ import 'package:nexora/core/ids/random_id_generator.dart';
 import 'package:nexora/features/tasks/application/repository_exception.dart';
 import 'package:nexora/features/tasks/application/task_repository.dart';
 import 'package:nexora/features/tasks/domain/calendar_date.dart';
+import 'package:nexora/features/tasks/domain/due_time.dart';
 import 'package:nexora/features/tasks/domain/project.dart';
 import 'package:nexora/features/tasks/domain/task.dart';
 import 'package:nexora/features/tasks/domain/task_priority.dart';
 import 'package:nexora/features/tasks/domain/task_status.dart';
 import 'package:nexora/features/tasks/domain/task_validation.dart';
+import 'package:nexora/features/tasks/domain/trash_entry.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'entity_patch.dart';
@@ -26,13 +28,18 @@ import 'outbox_store.dart';
 /// operation; demo data and everything created under it is `local_only`;
 /// unclassified entities (migrated legacy rows) never produce operations; a
 /// task with live children cannot be deleted until the S3 atomicity protocol.
-final class SqliteTaskRepository implements TaskRepository, ProjectStore {
+final class SqliteTaskRepository
+    implements TaskRepository, ProjectStore, TreeDeleter, TrashStore {
   SqliteTaskRepository(
     this._db, {
     required this.ownerId,
     DateTime Function()? now,
     IdGenerator? ids,
-  }) : _now = now ?? (() => DateTime.now().toUtc()),
+    bool Function()? dueTimeSyncs,
+    bool Function()? trashSyncs,
+  }) : _dueTimeSyncs = dueTimeSyncs ?? (() => true),
+       _trashSyncs = trashSyncs ?? (() => true),
+       _now = now ?? (() => DateTime.now().toUtc()),
        _ids = ids ?? RandomIdGenerator() {
     _outbox = OutboxStore(_db, ids: _ids, now: _now);
   }
@@ -45,6 +52,14 @@ final class SqliteTaskRepository implements TaskRepository, ProjectStore {
   final DateTime Function() _now;
   final IdGenerator _ids;
 
+  /// Whether the server of this account stores a due time. A task that
+  /// synchronizes refuses a new or changed time while it does not (the time would
+  /// exist on this device only). Always true for a repository that never syncs.
+  final bool Function() _dueTimeSyncs;
+
+  /// Whether the server of this account supports the Trash (`features`).
+  final bool Function() _trashSyncs;
+
   // ---------------------------------------------------------------- reads
 
   @override
@@ -52,7 +67,7 @@ final class SqliteTaskRepository implements TaskRepository, ProjectStore {
     return _run(() {
       final rows = _db.raw.select(
         'SELECT id, name, sort_order FROM projects '
-        'WHERE deleted_at IS NULL ORDER BY sort_order, id',
+        'WHERE deleted_at IS NULL AND trashed_at IS NULL ORDER BY sort_order, id',
       );
       return [
         for (final row in rows)
@@ -70,7 +85,7 @@ final class SqliteTaskRepository implements TaskRepository, ProjectStore {
     return _run(() {
       final rows = _db.raw.select(
         'SELECT id, project_id, parent_id, title, notes, status, priority, '
-        'due_date, sort_order FROM tasks WHERE deleted_at IS NULL '
+        'due_date, due_time, sort_order FROM tasks WHERE deleted_at IS NULL AND trashed_at IS NULL '
         'ORDER BY project_id, parent_id, sort_order, id',
       );
       return [
@@ -84,6 +99,10 @@ final class SqliteTaskRepository implements TaskRepository, ProjectStore {
             status: _statusFromColumn(row['status'] as String),
             priority: _priorityFromColumn(row['priority'] as String),
             dueDate: _dateFromColumn(row['due_date'] as String?),
+            // A time without a date cannot exist (check constraint); be strict anyway.
+            dueTime: row['due_date'] == null
+                ? null
+                : DueTime.tryParse(row['due_time'] as String?),
             position: row['sort_order'] as int,
           ),
       ];
@@ -179,11 +198,13 @@ final class SqliteTaskRepository implements TaskRepository, ProjectStore {
   /// (S3 atomic tree delete). Each entity is tombstoned locally; for a
   /// synchronized task one delete operation lists the whole subtree, which the
   /// server applies completely or not at all. At most 1,000 descendants.
+  @override
   Future<void> softDeleteTaskTree(String id) async {
     _run(() => _transaction(() => _deleteTree('task', id)));
   }
 
   /// Deletes a project together with all its live tasks, like [softDeleteTaskTree].
+  @override
   Future<void> softDeleteProjectTree(String id) async {
     _run(() => _transaction(() => _deleteTree('project', id)));
   }
@@ -245,6 +266,207 @@ final class SqliteTaskRepository implements TaskRepository, ProjectStore {
       );
     }
   }
+
+  // ------------------------------------------------------------- the Trash
+
+  @override
+  bool get trashAvailable => _trashSyncs();
+
+  @override
+  Future<int> trashTaskTree(String id) async =>
+      _run(() => _transaction(() => _trashTree('task', id)));
+
+  @override
+  Future<int> trashProjectTree(String id) async =>
+      _run(() => _transaction(() => _trashTree('project', id)));
+
+  int _trashTree(String entityType, String id) {
+    final table = entityType == 'project' ? 'projects' : 'tasks';
+    final rows = _db.raw.select('SELECT * FROM $table WHERE id = ?', [id]);
+    if (rows.isEmpty ||
+        rows.single['deleted_at'] != null ||
+        rows.single['trashed_at'] != null) {
+      throw RepositoryException('no live $entityType $id to move to the Trash');
+    }
+    final root = rows.single;
+    if (root['sync_scope'] == 'synced' && !_trashSyncs()) {
+      throw const RepositoryException(
+        'the server of this account does not support the Trash yet',
+      );
+    }
+    final descendants = entityType == 'project'
+        ? _db.raw.select(
+            'SELECT id, sync_scope FROM tasks WHERE project_id = ? '
+            'AND deleted_at IS NULL AND trashed_at IS NULL',
+            [id],
+          )
+        : _db.raw.select(
+            'WITH RECURSIVE d(id) AS ('
+            'SELECT id FROM tasks WHERE parent_id = ? AND deleted_at IS NULL AND trashed_at IS NULL '
+            'UNION ALL SELECT t.id FROM tasks t JOIN d ON t.parent_id = d.id '
+            'WHERE t.deleted_at IS NULL AND t.trashed_at IS NULL) '
+            'SELECT t.id, t.sync_scope FROM tasks t JOIN d ON d.id = t.id',
+            [id],
+          );
+    if (descendants.length > 1000) {
+      throw RepositoryException(
+        '$entityType $id has more than 1000 live descendants; trash part of it first',
+      );
+    }
+    final batch = _ids.nextId();
+    final now = _iso();
+    for (final row in descendants) {
+      _db.raw.execute(
+        'UPDATE tasks SET trashed_at = ?, trash_batch_id = ?, updated_at = ? WHERE id = ?',
+        [now, batch, now, row['id']],
+      );
+    }
+    _db.raw.execute(
+      'UPDATE $table SET trashed_at = ?, trash_batch_id = ?, updated_at = ? WHERE id = ?',
+      [now, batch, now, id],
+    );
+    if (root['sync_scope'] == 'synced') {
+      _outbox.recordTrash(
+        entityType: entityType,
+        entityId: id,
+        storedVersion: root['version'] as int,
+        batchId: batch,
+        descendantIds: [
+          for (final row in descendants)
+            if (row['sync_scope'] == 'synced') row['id'] as String,
+        ],
+      );
+    }
+    return descendants.length + (entityType == 'task' ? 1 : 0);
+  }
+
+  @override
+  Future<void> restoreTrashEntry(TrashKind kind, String id) async {
+    _run(
+      () => _transaction(() {
+        final entityType = kind == TrashKind.project ? 'project' : 'task';
+        final table = kind == TrashKind.project ? 'projects' : 'tasks';
+        final rows = _db.raw.select('SELECT * FROM $table WHERE id = ?', [id]);
+        if (rows.isEmpty ||
+            rows.single['deleted_at'] != null ||
+            rows.single['trashed_at'] == null) {
+          throw RepositoryException('no $entityType $id in the Trash');
+        }
+        final root = rows.single;
+        final batch = root['trash_batch_id'] as String;
+        if (kind == TrashKind.task) {
+          final blocked = _blockerOfTask(root);
+          if (blocked != null) {
+            throw RepositoryException('restore "$blocked" first');
+          }
+        }
+        final now = _iso();
+        _db.raw.execute(
+          'UPDATE tasks SET trashed_at = NULL, trash_batch_id = NULL, updated_at = ? '
+          'WHERE trash_batch_id = ? AND deleted_at IS NULL',
+          [now, batch],
+        );
+        _db.raw.execute(
+          'UPDATE $table SET trashed_at = NULL, trash_batch_id = NULL, updated_at = ? WHERE id = ?',
+          [now, id],
+        );
+        if (root['sync_scope'] == 'synced') {
+          _outbox.recordRestore(
+            entityType: entityType,
+            entityId: id,
+            storedVersion: root['version'] as int,
+            batchId: batch,
+          );
+        }
+      }),
+    );
+  }
+
+  /// The name of the project or parent task that keeps [task] from coming back
+  /// (still trashed, or deleted for good), or null when it can be restored.
+  String? _blockerOfTask(Row task) {
+    final project = _db.raw.select(
+      'SELECT name, trashed_at, deleted_at FROM projects WHERE id = ?',
+      [task['project_id']],
+    );
+    if (project.isNotEmpty &&
+        (project.single['trashed_at'] != null ||
+            project.single['deleted_at'] != null)) {
+      return project.single['name'] as String;
+    }
+    final parentId = task['parent_id'];
+    if (parentId != null) {
+      final parent = _db.raw.select(
+        'SELECT title, trashed_at, deleted_at, trash_batch_id FROM tasks WHERE id = ?',
+        [parentId],
+      );
+      if (parent.isNotEmpty &&
+          (parent.single['trashed_at'] != null ||
+              parent.single['deleted_at'] != null) &&
+          parent.single['trash_batch_id'] != task['trash_batch_id']) {
+        return parent.single['title'] as String;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<List<TrashEntry>> loadTrash() async {
+    return _run(() {
+      final entries = <TrashEntry>[];
+      for (final p in _db.raw.select(
+        'SELECT id, name, trash_batch_id, trashed_at FROM projects '
+        'WHERE trashed_at IS NOT NULL AND deleted_at IS NULL',
+      )) {
+        entries.add(
+          TrashEntry(
+            kind: TrashKind.project,
+            id: p['id'] as String,
+            title: p['name'] as String,
+            batchId: p['trash_batch_id'] as String,
+            trashedAt: DateTime.parse(p['trashed_at'] as String),
+            taskCount: _batchTaskCount(p['trash_batch_id'] as String),
+          ),
+        );
+      }
+      for (final t in _db.raw.select(
+        'SELECT t.* FROM tasks t WHERE t.trashed_at IS NOT NULL AND t.deleted_at IS NULL '
+        'AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.id = t.project_id '
+        'AND p.trash_batch_id = t.trash_batch_id) '
+        'AND NOT EXISTS (SELECT 1 FROM tasks par WHERE par.id = t.parent_id '
+        'AND par.trash_batch_id = t.trash_batch_id AND par.deleted_at IS NULL)',
+      )) {
+        final project = _db.raw.select(
+          'SELECT name FROM projects WHERE id = ?',
+          [t['project_id']],
+        );
+        entries.add(
+          TrashEntry(
+            kind: TrashKind.task,
+            id: t['id'] as String,
+            title: t['title'] as String,
+            batchId: t['trash_batch_id'] as String,
+            trashedAt: DateTime.parse(t['trashed_at'] as String),
+            taskCount: _batchTaskCount(t['trash_batch_id'] as String),
+            projectId: t['project_id'] as String,
+            projectName: project.isEmpty
+                ? null
+                : project.single['name'] as String,
+            blockedBy: _blockerOfTask(t),
+          ),
+        );
+      }
+      entries.sort((a, b) => b.trashedAt.compareTo(a.trashedAt));
+      return entries;
+    });
+  }
+
+  int _batchTaskCount(String batch) =>
+      _db.raw.select(
+            'SELECT COUNT(*) AS n FROM tasks WHERE trash_batch_id = ? AND deleted_at IS NULL',
+            [batch],
+          ).single['n']
+          as int;
 
   /// Writes the demo projects and tasks in one transaction, only into an empty
   /// database that was never seeded. Seeded rows are `local_only`: they add no
@@ -318,6 +540,15 @@ final class SqliteTaskRepository implements TaskRepository, ProjectStore {
     if (_sameTask(row, task)) {
       return; // Repeated save of identical content writes nothing.
     }
+    if (row['sync_scope'] == 'synced' &&
+        task.dueTime != null &&
+        task.dueTime!.toHm() != row['due_time'] &&
+        !_dueTimeSyncs()) {
+      // The time would never leave this device: refuse instead of pretending.
+      throw const RepositoryException(
+        'the server does not store a due time yet',
+      );
+    }
     if (row['project_id'] != task.projectId) {
       throw RepositoryException(
         'task ${task.id} cannot move to another project',
@@ -346,6 +577,25 @@ final class SqliteTaskRepository implements TaskRepository, ProjectStore {
     if (row['due_date'] != task.dueDate?.toIsoString()) {
       changes['due_date'] = task.dueDate?.toIsoString();
     }
+    if (row['due_time'] != task.dueTime?.toHm()) {
+      changes['due_time'] = task.dueTime?.toHm();
+    }
+    // The date and the time travel together (see `pairDueTime`): moving the date
+    // of a task that has a time sends the time as well, so the server keeps it.
+    final paired = Map<String, Object?>.of(
+      pairDueTime('task', {
+        'due_date': task.dueDate?.toIsoString(),
+        'due_time': task.dueTime?.toHm(),
+      }, changes),
+    );
+    changes
+      ..clear()
+      ..addAll(paired);
+    if (!_dueTimeSyncs()) {
+      // An older server has no such field: never send it (the time stays local
+      // and is cleared with its date).
+      changes.remove('due_time');
+    }
     if (row['completed_at'] != completedAt) {
       changes['completed_at'] = completedAt;
     }
@@ -354,7 +604,7 @@ final class SqliteTaskRepository implements TaskRepository, ProjectStore {
     }
     _db.raw.execute(
       'UPDATE tasks SET parent_id = ?, title = ?, notes = ?, '
-      'status = ?, priority = ?, due_date = ?, completed_at = ?, sort_order = ?, '
+      'status = ?, priority = ?, due_date = ?, due_time = ?, completed_at = ?, sort_order = ?, '
       'updated_at = ? WHERE id = ?',
       [
         task.parentId,
@@ -363,13 +613,14 @@ final class SqliteTaskRepository implements TaskRepository, ProjectStore {
         _statusColumn(task.status),
         _priorityColumn(task.priority),
         task.dueDate?.toIsoString(),
+        task.dueDate == null ? null : task.dueTime?.toHm(),
         completedAt,
         task.position,
         now,
         task.id,
       ],
     );
-    if (row['sync_scope'] == 'synced') {
+    if (row['sync_scope'] == 'synced' && changes.isNotEmpty) {
       _outbox.recordEdit(
         entityType: 'task',
         entityId: task.id,
@@ -407,8 +658,8 @@ final class SqliteTaskRepository implements TaskRepository, ProjectStore {
   void _insertTaskRow(Task task, String now, String scope) {
     _db.raw.execute(
       'INSERT INTO tasks (id, project_id, owner_id, parent_id, title, notes, '
-      'status, priority, due_date, completed_at, sort_order, version, sync_scope, '
-      'created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)',
+      'status, priority, due_date, due_time, completed_at, sort_order, version, sync_scope, '
+      'created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)',
       [
         task.id,
         task.projectId,
@@ -419,6 +670,7 @@ final class SqliteTaskRepository implements TaskRepository, ProjectStore {
         _statusColumn(task.status),
         _priorityColumn(task.priority),
         task.dueDate?.toIsoString(),
+        task.dueDate == null ? null : task.dueTime?.toHm(),
         task.status == TaskStatus.done ? now : null,
         task.position,
         scope,
@@ -491,6 +743,7 @@ final class SqliteTaskRepository implements TaskRepository, ProjectStore {
         row['status'] == _statusColumn(task.status) &&
         row['priority'] == _priorityColumn(task.priority) &&
         row['due_date'] == task.dueDate?.toIsoString() &&
+        row['due_time'] == task.dueTime?.toHm() &&
         row['sort_order'] == task.position;
   }
 

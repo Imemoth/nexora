@@ -144,7 +144,9 @@ final class ReminderStore implements ReminderPersistence {
       'SELECT title, status, deleted_at FROM tasks WHERE id = ?',
       [taskId],
     );
-    if (rows.isEmpty || rows.single['deleted_at'] != null) {
+    if (rows.isEmpty ||
+        rows.single['deleted_at'] != null ||
+        rows.single['trashed_at'] != null) {
       return null;
     }
     final status = rows.single['status'] as String;

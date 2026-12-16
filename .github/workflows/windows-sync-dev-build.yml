@@ -9,7 +9,7 @@ on:
   # A workflow that exists only on a feature branch cannot be dispatched through the API, so a push to this branch that
   # touches this very file also starts it (it never runs for any other change).
   push:
-    branches: [claude/affectionate-turing-unzmd2]
+    branches: [claude/affectionate-turing-unzmd2, feature/phase-5-ui-ux]
     paths: ['.github/workflows/windows-sync-dev-build.yml']
 
 permissions:
@@ -33,11 +33,29 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Flutter (pinned)
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - name: Set up Flutter (pinned archive, checksum verified)
+        # subosito/flutter-action unzips the Windows archive with `unzip`, which the windows-2025-vs2026 runner image
+        # (20261207) no longer provides in Git Bash (run 49034480691: "unzip: command not found", exit 127). The same
+        # pinned release is installed directly instead: the official 3.47.9 stable archive (Dart 3.13.7), checked against
+        # the SHA-256 in Google's release manifest (flutter_infra_release/releases/releases_windows.json) and extracted
+        # with the system bsdtar. The version check below still refuses any other Flutter or Dart.
+        shell: pwsh
+        env:
+          FLUTTER_ARCHIVE_SHA256: d8e2b5977e09082c6440f89dc1aa887b94c8fbcc3b39222797046295a3f68a9e
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_$($env:FLUTTER_VERSION)-stable.zip"
+          $zip = Join-Path $env:RUNNER_TEMP 'flutter-windows.zip'
+          curl.exe --fail --silent --show-error --location --retry 5 --connect-timeout 15 --output $zip $url
+          if ($LASTEXITCODE -ne 0) { throw "download failed ($LASTEXITCODE)" }
+          $actual = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+          if ($actual -ne $env:FLUTTER_ARCHIVE_SHA256) { throw "Flutter archive checksum mismatch: $actual" }
+          $dest = Join-Path $env:RUNNER_TOOL_CACHE "flutter-$($env:FLUTTER_VERSION)"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $dest
+          if ($LASTEXITCODE -ne 0) { throw "extraction failed ($LASTEXITCODE)" }
+          Remove-Item $zip
+          Join-Path $dest 'flutter\bin' | Out-File -Append -FilePath $env:GITHUB_PATH -Encoding utf8
 
       - name: Verify Flutter and Dart versions
         shell: bash
@@ -61,10 +79,21 @@ jobs:
           if ($claims.role -ne 'anon') { throw "refusing to embed a key with role '$($claims.role)'" }
           Write-Host "key role: $($claims.role) (ok)"
 
+      - name: Resolve the build identity
+        shell: pwsh
+        run: |
+          $source = '${{ github.sha }}'
+          if ($source -notmatch '^[0-9a-f]{40}$') { throw 'unexpected commit id' }
+          "NEXORA_SOURCE_COMMIT=$source" | Out-File -Append -FilePath $env:GITHUB_ENV -Encoding utf8
+          "NEXORA_BUILD_RUN=${{ github.run_id }}-${{ github.run_attempt }}" | Out-File -Append -FilePath $env:GITHUB_ENV -Encoding utf8
+
       - name: Build Windows release with synchronization enabled
         shell: pwsh
         run: >
           flutter build windows --release
+          --dart-define=NEXORA_BUILD_TYPE=development-test
+          --dart-define=NEXORA_COMMIT=$env:NEXORA_SOURCE_COMMIT
+          --dart-define=NEXORA_BUILD_RUN=$env:NEXORA_BUILD_RUN
           --dart-define=NEXORA_SYNC=true
           --dart-define=NEXORA_SUPABASE_URL=$env:NEXORA_SUPABASE_URL
           --dart-define=NEXORA_SUPABASE_ANON_KEY=$env:NEXORA_SUPABASE_ANON_KEY
@@ -98,6 +127,10 @@ jobs:
           ./tool/windows_shell_smoke.ps1 -Log ./dist/shell-smoke.log
           exit $LASTEXITCODE
 
+      - name: Write BUILD-INFO.json next to nexora.exe
+        shell: pwsh
+        run: ./tool/write_build_info.ps1 -BuildType development-test -SyncEnabled -OutputPath build/windows/x64/runner/Release/BUILD-INFO.json
+
       - name: Package and smoke-test portable ZIP
         shell: pwsh
         run: ./tool/package_windows.ps1 -OutputDir ./dist
@@ -107,7 +140,9 @@ jobs:
         run: |
           Rename-Item ./dist/nexora-windows-portable.zip nexora-windows-sync-DEVELOPMENT-TEST.zip
           $zip = './dist/nexora-windows-sync-DEVELOPMENT-TEST.zip'
-          $lines = @("$((Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower())  nexora-windows-sync-DEVELOPMENT-TEST.zip", "commit  $env:GITHUB_SHA", "build  DEVELOPMENT TEST, NEXORA_SYNC=true, project $env:NEXORA_SUPABASE_URL (anon key only)")
+          $info = Get-Content -Raw build/windows/x64/runner/Release/BUILD-INFO.json | ConvertFrom-Json
+          Copy-Item build/windows/x64/runner/Release/BUILD-INFO.json ./dist/BUILD-INFO.json
+          $lines = @("$((Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower())  nexora-windows-sync-DEVELOPMENT-TEST.zip", "commit  $($info.sourceCommit)", "version  $($info.version)+$($info.buildNumber)", "run  $($info.ciRun)", "build  DEVELOPMENT TEST, NEXORA_SYNC=true, project $env:NEXORA_SUPABASE_URL (anon key only)")
           $tmp = Join-Path $env:RUNNER_TEMP 'dev-contents'
           Expand-Archive -Path $zip -DestinationPath $tmp -Force
           Get-ChildItem -Path $tmp -Recurse -File | Sort-Object FullName | ForEach-Object {
@@ -117,7 +152,7 @@ jobs:
           $lines | Set-Content -Path ./dist/SHA256SUMS.txt -Encoding ascii
           @(
             'NEXORA DEVELOPMENT TEST BUILD - synchronization is ENABLED. Not a production release.',
-            "Commit: $env:GITHUB_SHA",
+            "Version: $($info.version)+$($info.buildNumber)  Commit: $($info.sourceShort) ($($info.sourceCommit))  CI run: $($info.ciRun)",
             'Server: the Nexora hosted TEST project (public URL and anon key only).',
             'Use: extract, run nexora.exe, choose Sign in, use the existing test account.',
             'The app never syncs until you sign in. Your local workspace is never uploaded automatically;',
@@ -132,6 +167,7 @@ jobs:
           path: |
             dist/nexora-windows-sync-DEVELOPMENT-TEST.zip
             dist/SHA256SUMS.txt
+            dist/BUILD-INFO.json
             dist/README-DEVELOPMENT-TEST.txt
             dist/auth-selftest.log
             dist/shell-smoke.log

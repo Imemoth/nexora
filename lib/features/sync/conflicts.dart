@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:nexora/features/sync/sync_engine.dart';
 import 'package:nexora/features/sync/sync_transport.dart';
 import 'package:nexora/features/tasks/application/repository_exception.dart';
+import 'package:nexora/features/tasks/data/entity_patch.dart'
+    show normalizeDueTime;
 import 'package:nexora/features/tasks/data/local_database.dart';
 import 'package:nexora/features/tasks/data/outbox_store.dart';
 
@@ -306,7 +308,10 @@ final class ConflictService {
       if (!source.containsKey(field.field)) {
         return null;
       }
-      values[field.field] = source[field.field];
+      // A time from the server row is `17:30:00`; the wire form is `17:30`.
+      values[field.field] = field.field == 'due_time'
+          ? normalizeDueTime(source[field.field])
+          : source[field.field];
     }
     return values.isEmpty ? null : values;
   }
@@ -349,6 +354,9 @@ final class ConflictService {
     final snapshot = outbox.serverSnapshot(type, entityId);
     final local = _localRow(type, entityId);
     final isTree = client.containsKey('tree');
+    // A refused move to the Trash or restore (ADR 0005). Only the server's state
+    // can be accepted: the user repeats the action if they still want it.
+    final isTrash = client.containsKey('batch_id');
 
     final name = type == 'task'
         ? (local?['title'] ?? snapshot?['title'])
@@ -361,98 +369,132 @@ final class ConflictService {
         : null;
 
     final fields = <ConflictFieldView>[];
-    switch (kind) {
-      case 'field':
-      case 'exists':
-        for (final f in fieldNames) {
+    if (isTrash) {
+      final restoring = client['op'] == 'restore';
+      fields.add(
+        ConflictFieldView(
+          field: '_item',
+          label: _itemLabel(type),
+          local: ConflictSide.value(
+            restoring ? 'Restore from the Trash' : 'Move to the Trash',
+          ),
+          server: switch (kind) {
+            'edit_deleted' when server.containsKey('deleted_at') =>
+              const ConflictSide.deleted(),
+            'edit_deleted' => const ConflictSide.value('Already in the Trash'),
+            'parent_deleted' => const ConflictSide.value(
+              'Its project or parent is still in the Trash',
+            ),
+            _ => const ConflictSide.value('Changed on the server'),
+          },
+          differs: true,
+        ),
+      );
+    } else {
+      switch (kind) {
+        case 'field':
+        case 'exists':
+          for (final f in fieldNames) {
+            fields.add(
+              _field(
+                type,
+                f,
+                local: client.containsKey(f)
+                    ? ConflictSide.value(_format(type, f, client[f], snapshot))
+                    : const ConflictSide.unavailable(),
+                server: server.containsKey(f)
+                    ? ConflictSide.value(_format(type, f, server[f], snapshot))
+                    : const ConflictSide.unavailable(),
+                canPick: client.containsKey(f) && server.containsKey(f),
+              ),
+            );
+          }
+        case 'edit_deleted':
           fields.add(
-            _field(
-              type,
-              f,
-              local: client.containsKey(f)
-                  ? ConflictSide.value(_format(type, f, client[f], snapshot))
-                  : const ConflictSide.unavailable(),
-              server: server.containsKey(f)
-                  ? ConflictSide.value(_format(type, f, server[f], snapshot))
-                  : const ConflictSide.unavailable(),
-              canPick: client.containsKey(f) && server.containsKey(f),
+            ConflictFieldView(
+              field: '_item',
+              label: _itemLabel(type),
+              local: const ConflictSide.value('Changed by you'),
+              server: const ConflictSide.deleted(),
+              differs: true,
             ),
           );
-        }
-      case 'edit_deleted':
-        fields.add(
-          ConflictFieldView(
-            field: '_item',
-            label: _itemLabel(type),
-            local: const ConflictSide.value('Changed by you'),
-            server: const ConflictSide.deleted(),
-            differs: true,
-          ),
-        );
-        for (final f in fieldNames) {
-          if (client.containsKey(f)) {
-            fields.add(
-              _field(
-                type,
-                f,
-                local: ConflictSide.value(
-                  _format(type, f, client[f], snapshot),
+          for (final f in fieldNames) {
+            if (client.containsKey(f)) {
+              fields.add(
+                _field(
+                  type,
+                  f,
+                  local: ConflictSide.value(
+                    _format(type, f, client[f], snapshot),
+                  ),
+                  server: const ConflictSide.deleted(),
                 ),
-                server: const ConflictSide.deleted(),
-              ),
-            );
-          }
-        }
-      case 'delete_edited':
-      case 'parent_has_live_children':
-        fields.add(
-          ConflictFieldView(
-            field: '_item',
-            label: _itemLabel(type),
-            local: const ConflictSide.deleted(),
-            server: ConflictSide.value(
-              kind == 'delete_edited'
-                  ? 'Changed on the server'
-                  : 'Still has other items',
-            ),
-            differs: true,
-          ),
-        );
-        if (kind == 'delete_edited' && local != null && snapshot != null) {
-          final names = type == 'task'
-              ? const ['title', 'notes', 'status', 'priority', 'due_date']
-              : const ['name'];
-          for (final f in names) {
-            if (!local.containsKey(f) || !snapshot.containsKey(f)) {
-              continue;
+              );
             }
-            fields.add(
-              _field(
-                type,
-                f,
-                local: ConflictSide.value(_format(type, f, local[f], snapshot)),
-                server: ConflictSide.value(
-                  _format(type, f, snapshot[f], snapshot),
-                ),
-              ),
-            );
           }
-        }
-      default:
-        fields.add(
-          ConflictFieldView(
-            field: '_item',
-            label: _itemLabel(type),
-            local: const ConflictSide.unavailable(),
-            server: const ConflictSide.unavailable(),
-            differs: false,
-          ),
-        );
+        case 'delete_edited':
+        case 'parent_has_live_children':
+          fields.add(
+            ConflictFieldView(
+              field: '_item',
+              label: _itemLabel(type),
+              local: const ConflictSide.deleted(),
+              server: ConflictSide.value(
+                kind == 'delete_edited'
+                    ? 'Changed on the server'
+                    : 'Still has other items',
+              ),
+              differs: true,
+            ),
+          );
+          if (kind == 'delete_edited' && local != null && snapshot != null) {
+            final names = type == 'task'
+                ? const [
+                    'title',
+                    'notes',
+                    'status',
+                    'priority',
+                    'due_date',
+                    'due_time',
+                  ]
+                : const ['name'];
+            for (final f in names) {
+              if (!local.containsKey(f) || !snapshot.containsKey(f)) {
+                continue;
+              }
+              fields.add(
+                _field(
+                  type,
+                  f,
+                  local: ConflictSide.value(
+                    _format(type, f, local[f], snapshot),
+                  ),
+                  server: ConflictSide.value(
+                    _format(type, f, snapshot[f], snapshot),
+                  ),
+                ),
+              );
+            }
+          }
+        default:
+          fields.add(
+            ConflictFieldView(
+              field: '_item',
+              label: _itemLabel(type),
+              local: const ConflictSide.unavailable(),
+              server: const ConflictSide.unavailable(),
+              differs: false,
+            ),
+          );
+      }
     }
 
     final elsewhere = row['status'] != 'open';
     final choices = <ConflictChoice>{ConflictChoice.useServer};
-    if (elsewhere) {
+    if (isTrash) {
+      // Use the server's state only.
+    } else if (elsewhere) {
       choices.add(ConflictChoice.keepLocal);
     } else {
       switch (kind) {
@@ -477,7 +519,7 @@ final class ConflictService {
       entityType: type,
       entityName: name is String && name.isNotEmpty ? name : _unavailableName,
       projectName: projectName,
-      kind: kind,
+      kind: isTrash ? 'trash_$kind' : kind,
       fields: fields,
       choices: choices,
       status: elsewhere ? ConflictStatus.decidedElsewhere : ConflictStatus.open,
@@ -537,6 +579,8 @@ final class ConflictService {
         return 'Priority';
       case 'due_date':
         return 'Due date';
+      case 'due_time':
+        return 'Due time';
       case 'completed_at':
         return 'Completed';
       case 'parent_id':
@@ -562,6 +606,7 @@ final class ConflictService {
     if (value == null) {
       return switch (field) {
         'due_date' => 'No due date',
+        'due_time' => 'No time (date only)',
         'parent_id' => 'No parent (top level)',
         'completed_at' => 'Not completed',
         'notes' || 'description' => '(empty)',
@@ -586,6 +631,9 @@ final class ConflictService {
           'high' => 'High',
           _ => '$value',
         };
+      case 'due_time':
+        // The server answers 17:30:00; people read 17:30.
+        return normalizeDueTime(value) ?? '$value';
       case 'parent_id':
         if (value is String) {
           final rows = db.raw.select('SELECT title FROM tasks WHERE id = ?', [
